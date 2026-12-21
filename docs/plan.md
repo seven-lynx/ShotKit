@@ -22,9 +22,12 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 
 ## Interfaces
 ### `shotkit run --job <job.json> --out <dir> [--json]`
-- Frozen contract: `schema/job.schema.json` (the job file) and
+- Frozen contract: `schema/jobdoc.schema.json` (the job file),
+  `schema/job.schema.json` (one CaptureJob), and
   `schema/manifest.schema.json` (`manifest.json` and the `--json` stdout object),
-  both `schemaVersion` 1. The job file holds exactly one CaptureJob.
+  all `schemaVersion` 1. The job file holds exactly one CaptureJob or a
+  multi-job document `{"schemaVersion":1,"jobs":[...]}`; a multi-job document
+  runs its jobs in order into one directory with one manifest.
 - Output streams: logs and progress always go to stderr; stdout is the one JSON
   object when `--json` is passed, otherwise a one-line human summary.
 - req-1: When a valid web screenshot job includes `url`, the system MUST write a PNG and `manifest.json` in `<out>` within 30 seconds, with sha256, dimensions, target, and tool versions in the manifest.

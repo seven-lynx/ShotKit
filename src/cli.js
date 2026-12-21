@@ -62,7 +62,8 @@ async function run(argv) {
     return 0;
   }
 
-  let job;
+  let jobs;
+  let multi = false;
   try {
     let text;
     try {
@@ -70,9 +71,9 @@ async function run(argv) {
     } catch (cause) {
       throw new UsageError(`cannot read job file "${flags.job}": ${cause.message}`);
     }
-    job = parseJobDocument(text);
+    ({ jobs, multi } = parseJobDocument(text));
 
-    let outDir = path.resolve(flags.out);
+    const outDir = path.resolve(flags.out);
     try {
       if (statSync(outDir).isFile()) {
         throw new UsageError(`--out "${flags.out}" is a file, not a directory`);
@@ -83,33 +84,37 @@ async function run(argv) {
     }
     mkdirSync(outDir, { recursive: true });
 
-    log(`running ${job.target}/${job.mode}${job.id ? ` job "${job.id}"` : ''} -> ${outDir}`);
-    const capture = job.target === 'web' ? captureWeb : captureAndroid;
-    let result;
-    try {
-      result = await capture(job, { outDir, log });
-    } catch (cause) {
-      if (cause instanceof CaptureError) throw cause;
-      // A backend crash is still a run failure, not a stack trace on stdout.
-      throw new CaptureError(
-        'tool_failed',
-        `${job.target} capture backend crashed: ${cause?.message ?? cause}`,
-        job.target,
-      );
+    const artifacts = [];
+    const warnings = [];
+    const tools = {};
+    for (const one of jobs) {
+      log(`running ${one.target}/${one.mode}${one.id ? ` job "${one.id}"` : ''} -> ${outDir}`);
+      const capture = one.target === 'web' ? captureWeb : captureAndroid;
+      let result;
+      try {
+        result = await capture(one, { outDir, log });
+      } catch (cause) {
+        if (cause instanceof CaptureError) throw cause;
+        // A backend crash is still a run failure, not a stack trace on stdout.
+        throw new CaptureError(
+          'tool_failed',
+          `${one.target} capture backend crashed: ${cause?.message ?? cause}`,
+          one.target,
+        );
+      }
+      artifacts.push(...result.artifacts);
+      warnings.push(...(result.warnings ?? []));
+      Object.assign(tools, result.tools ?? {});
     }
 
-    const manifest = successManifest({
-      job,
-      artifacts: result.artifacts,
-      warnings: result.warnings ?? [],
-      tools: result.tools ?? {},
-    });
+    const manifest = successManifest({ jobs, multi, artifacts, warnings, tools });
     writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     return { manifest, ok: true };
   } catch (cause) {
-    if (cause instanceof CaptureError || cause.code === 'capture_failed') {
+    if (cause instanceof CaptureError) {
       const manifest = failureManifest({
-        job,
+        jobs,
+        multi,
         code: cause.code,
         message: cause.message,
         target: cause.target,

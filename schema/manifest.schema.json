@@ -9,7 +9,12 @@
     "schemaVersion": { "const": 1 },
     "job": {
       "type": "object",
-      "description": "Echo of the accepted job. A storageState path is replaced by the boolean true; its contents are never recorded."
+      "description": "Echo of the accepted job for a single-job document. A storageState path is replaced by the boolean true; its contents are never recorded."
+    },
+    "jobs": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "Echoes of the accepted jobs for a multi-job document. Exactly one of job/jobs appears."
     },
     "ok": { "type": "boolean" },
     "artifacts": {

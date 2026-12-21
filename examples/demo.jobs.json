@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "jobs": [
+    {
+      "id": "web-still",
+      "target": "web",
+      "mode": "screenshot",
+      "url": "https://example.com/",
+      "viewport": { "width": 1280, "height": 800 }
+    },
+    {
+      "id": "web-clip",
+      "target": "web",
+      "mode": "record",
+      "url": "https://example.com/",
+      "durationMs": 5000,
+      "viewport": { "width": 1280, "height": 800 }
+    },
+    {
+      "id": "android-still",
+      "target": "android",
+      "mode": "screenshot",
+      "device": "R5CR11KBNYH"
+    },
+    {
+      "id": "android-clip",
+      "target": "android",
+      "mode": "record",
+      "device": "R5CR11KBNYH",
+      "durationMs": 5000
+    }
+  ]
+}

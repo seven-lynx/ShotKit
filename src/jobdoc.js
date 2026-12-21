@@ -27,6 +27,8 @@ export class UsageError extends Error {
   }
 }
 
+export const SCHEMA_VERSION = 1;
+
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -96,7 +98,9 @@ function validateJob(job) {
 }
 
 /**
- * Parse and validate the JSON text of a job file. Returns the job object.
+ * Parse and validate the JSON text of a job file. Accepts one CaptureJob
+ * object or a job document { schemaVersion: 1, jobs: [ ... ] }.
+ * Returns { jobs: [...], multi: boolean }.
  * @throws {UsageError} on anything the caller must fix before running.
  */
 export function parseJobDocument(text) {
@@ -106,8 +110,24 @@ export function parseJobDocument(text) {
   } catch (cause) {
     throw new UsageError(`job file is not valid JSON: ${cause.message}`);
   }
+  if (isPlainObject(parsed) && parsed.jobs !== undefined) {
+    if (parsed.schemaVersion !== SCHEMA_VERSION) {
+      throw new UsageError('job document schemaVersion must be 1');
+    }
+    const extra = Object.keys(parsed).filter((k) => k !== 'schemaVersion' && k !== 'jobs');
+    if (extra.length > 0) {
+      throw new UsageError(`unknown job document field(s): ${extra.join(', ')}`);
+    }
+    if (!Array.isArray(parsed.jobs) || parsed.jobs.length === 0) {
+      throw new UsageError('job document jobs must be a non-empty array');
+    }
+    for (const job of parsed.jobs) {
+      validateJob(job);
+    }
+    return { jobs: parsed.jobs, multi: true };
+  }
   validateJob(parsed);
-  return parsed;
+  return { jobs: [parsed], multi: false };
 }
 
 /** The job echo recorded in a manifest: the accepted job, with storageState
