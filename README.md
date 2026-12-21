@@ -1,6 +1,6 @@
 # ShotKit
 
-[![progress](docs/badges/progress.svg)](docs/plan.md)
+![progress](docs/badges/progress.svg)
 
 ShotKit is a local-first screenshot and short-recording CLI for people, agents, and CI. It captures web pages, Android devices, and the Windows and Linux desktops through one non-interactive job contract and returns one JSON manifest.
 
@@ -41,7 +41,7 @@ The manifest (`out\capture\manifest.json`) lists every artifact with `path`, `mi
 { "ok": false, "artifacts": [], "error": { "code": "target_unreachable", "message": "...", "target": "web" } }
 ```
 
-with `code` one of `target_unreachable`, `no_device`, `tool_failed` (`usage` for exit-2 inputs). See [docs/plan.md](docs/plan.md) for the full interface and [docs/adr/0001-local-cli-and-bundled-toolchains.md](docs/adr/0001-local-cli-and-bundled-toolchains.md) for why the tools are bundled.
+with `code` one of `target_unreachable`, `no_device`, `tool_failed` (`usage` for exit-2 inputs). See [schema/](schema/) for the full interface and [docs/adr/0001-local-cli-and-bundled-toolchains.md](docs/adr/0001-local-cli-and-bundled-toolchains.md) for why the tools are bundled.
 
 ## Bundled toolchains
 
@@ -70,7 +70,7 @@ npm test         # contract + real-capture checks (needs an Android device attac
 node rundown.mjs brief
 ```
 
-`docs/plan.md` is the plan for the first slice, data and interface contract, risks, and roadmap. Update it before changing the contract. The generated `rundown.mjs`, `.cmd`, and `.ps1` wrappers call the local rundown tool; `.rundown/` is clone-local and never committed.
+The generated `rundown.mjs`, `.cmd`, and `.ps1` wrappers call the local rundown tool; `.rundown/` is clone-local and never committed.
 
 ## License
 
