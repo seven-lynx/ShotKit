@@ -2,7 +2,7 @@
 
 [![progress](docs/badges/progress.svg)](docs/plan.md)
 
-ShotKit is a local-first screenshot and short-recording CLI for people, agents, and CI. It captures web pages, Android devices, and the Windows desktop through one non-interactive job contract and returns one JSON manifest. Linux desktop capture is the next slice.
+ShotKit is a local-first screenshot and short-recording CLI for people, agents, and CI. It captures web pages, Android devices, and the Windows and Linux desktops through one non-interactive job contract and returns one JSON manifest.
 
 ## Why ShotKit
 
@@ -31,7 +31,9 @@ Or a document of jobs that share one output directory and one manifest (`example
 ] }
 ```
 
-`target` is `web` (bundled Playwright Chromium), `android` (bundled adb, device serial required), or `windows` (native Win32 capture: `window` picks the topmost visible window whose title contains the string, `display` names a 1-based monitor, default primary). `mode` is `screenshot` (PNG) or `record` (WebM on web and Windows, MP4 on Android; `durationMs` up to 15000); Windows recording uses the bundled ffmpeg to encode frames captured through the same Win32 calls. Web jobs may name a Playwright `storageState` file; it is applied to the capture but never copied into the output directory or echoed in the manifest.
+`target` is `web` (bundled Playwright Chromium), `android` (bundled adb, device serial required), `windows` (native Win32 capture: `window` picks the topmost visible window whose title contains the string, `display` names a 1-based monitor, default primary), or `linux` (the session's own X11 or Wayland helpers behind the same `window`/`display` options). `mode` is `screenshot` (PNG) or `record` (WebM on web, Windows, and Linux, MP4 on Android; `durationMs` up to 15000); Windows recording uses the bundled ffmpeg to encode frames captured through the same Win32 calls. Web jobs may name a Playwright `storageState` file; it is applied to the capture but never copied into the output directory or echoed in the manifest.
+
+Linux helpers use the session's tools, not a bundled binary: X11 drives xrandr or xdpyinfo, xdotool and xwininfo, ImageMagick `import` or `scrot`, and ffmpeg x11grab; Wayland drives wlr-randr or swaymsg for outputs, swaymsg or hyprctl for window geometry, `grim` (with a `gnome-screenshot` fallback for a full-screen still), and `wf-recorder` with `timeout` for clips. A missing session, a window title that matches nothing, a display index out of range, or a missing helper fails with the documented error object.
 
 The manifest (`out\capture\manifest.json`) lists every artifact with `path`, `mime`, `bytes`, `sha256`, probed `width`/`height`, probed `durationMs` for videos, the target, and the pinned tool versions that produced it. Failures look like:
 
@@ -64,7 +66,7 @@ Requires Node.js 22 or newer.
 ```powershell
 npm install
 npm run bundle   # pins Playwright Chromium and adb into vendor/
-npm test         # contract + real-capture checks (needs an Android device attached)
+npm test         # contract + real-capture checks (needs an Android device attached; Linux helpers use a fake runner on any host)
 node rundown.mjs brief
 ```
 

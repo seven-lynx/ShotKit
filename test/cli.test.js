@@ -98,6 +98,12 @@ const badJobs = [
   ['empty window on windows', { target: 'windows', mode: 'screenshot', window: '  ' }, /window/],
   ['zero display on windows', { target: 'windows', mode: 'screenshot', display: 0 }, /display/],
   ['non-integer display on windows', { target: 'windows', mode: 'screenshot', display: 1.5 }, /display/],
+  ['url on linux', { target: 'linux', mode: 'screenshot', url: 'https://example.test/' }, /not valid for target/],
+  ['device on linux', { target: 'linux', mode: 'screenshot', device: 'XYZ' }, /not valid for target/],
+  ['empty window on linux', { target: 'linux', mode: 'screenshot', window: '  ' }, /window/],
+  ['zero display on linux', { target: 'linux', mode: 'screenshot', display: 0 }, /display/],
+  ['linux record without durationMs', { target: 'linux', mode: 'record' }, /durationMs/],
+  ['linux record duration over 15000', { target: 'linux', mode: 'record', durationMs: 16000 }, /durationMs/],
   ['record without durationMs', { target: 'web', mode: 'record', url: 'https://example.test/' }, /durationMs/],
   ['windows record without durationMs', { target: 'windows', mode: 'record' }, /durationMs/],
   ['windows record duration over 15000', { target: 'windows', mode: 'record', durationMs: 16000 }, /durationMs/],
@@ -160,7 +166,7 @@ test('schema freeze: job.schema.json pins the contract the plan names', () => {
   const job = loadSchema('job.schema.json');
   assert.deepEqual([...job.required].sort(), ['mode', 'target']);
   assert.equal(job.additionalProperties, false);
-  assert.deepEqual(job.properties.target.enum, ['web', 'android', 'windows']);
+  assert.deepEqual(job.properties.target.enum, ['web', 'android', 'windows', 'linux']);
   assert.deepEqual(job.properties.mode.enum, ['screenshot', 'record']);
   assert.equal(job.properties.durationMs.maximum, 15000);
   const requiredProps = new Set(Object.keys(job.properties));
@@ -188,6 +194,6 @@ test('schema freeze: manifest.schema.json pins the manifest and artifact contrac
   assert.deepEqual(artifact.properties.mime.enum, ['image/png', 'video/webm', 'video/mp4']);
   assert.equal(artifact.properties.window.type, 'string');
   assert.equal(artifact.properties.display.minimum, 1);
-  assert.deepEqual([...artifact.properties.target.enum].sort(), ['android', 'web', 'windows']);
-  assert.deepEqual([...manifest.properties.error.oneOf[1].properties.target.enum].sort(), ['android', 'web', 'windows']);
+  assert.deepEqual([...artifact.properties.target.enum].sort(), ['android', 'linux', 'web', 'windows']);
+  assert.deepEqual([...manifest.properties.error.oneOf[1].properties.target.enum].sort(), ['android', 'linux', 'web', 'windows']);
 });
