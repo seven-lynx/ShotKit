@@ -102,7 +102,7 @@ function extract(archive, dest) {
         '-ExecutionPolicy',
         'Bypass',
         '-Command',
-        `Expand-Archive -LiteralPath ${quote(archive)} -DestinationPath ${quote(dest)} -Force`,
+        `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory(${quote(archive)}, ${quote(dest)})`,
       ]);
     } else {
       run('unzip', ['-q', '-o', archive, '-d', dest]);
