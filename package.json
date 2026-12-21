@@ -1,0 +1,14 @@
+{
+  "name": "stillreel",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Stillreel",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT"
+}

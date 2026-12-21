@@ -1,0 +1,80 @@
+# Stillreel
+
+User: a solo developer building apps and writing technical articles, plus an agent acting for them.
+Problem: I need screenshots and short recordings of web pages, Android apps, and windows for articles and project docs. Doing each capture by hand through Playwright, adb, and native tools means remembering flags, finding binaries, and cleaning up files. I want one command an agent can call and trust.
+Appetite: one focused week for the first slice; scope moves, the week does not.
+
+## Non-goals
+- No Windows/Linux desktop capture in the first slice - because Android + web prove the bundled toolchains and output contract first.
+- No live streaming or hosted upload service - because capture belongs on local files and existing publishing/CI paths, with no accounts or stored secrets.
+- No video editor, annotation, OCR, or visual diff suite - because raw capture is the job; other tools consume its artifacts.
+- No custom capture engine - because Playwright, adb, and later OS capture tools already capture the screen, browser, and device.
+- No interactive GUI in v1 - because agents and CI call the CLI; a GUI can wrap it later.
+- No general RPA runner - because URL/device capture is the job; arbitrary scripted flows can arrive as a later job action.
+
+## Data
+- CaptureJob: id, target (web or android), mode (screenshot or record), target options, and output directory.
+- Artifact: path, kind, mime, bytes, sha256, width/height or durationMs, target, createdAt, and tool version.
+- Manifest: schemaVersion, job, ok, artifacts, warnings, error, and bundled tool versions.
+- Owner: the caller owns the output directory and all files in it.
+- Retention: artifacts stay in the output directory until the caller deletes them.
+- Deletion: deleting the output directory removes every artifact; there is no central database.
+
+## Interfaces
+### `stillreel run --job <job.json> --out <dir> [--json]`
+- req-1: When a valid web screenshot job includes `url`, the system MUST write a PNG and `manifest.json` in `<out>` within 30 seconds, with sha256, dimensions, target, and tool versions in the manifest.
+- req-2: When a valid web record job includes `url` and `durationMs` at most 15000, the system MUST write a playable video and `manifest.json` within 45 seconds, with mime and durationMs within 2 seconds of the requested duration.
+- req-3: When a valid Android screenshot job names a connected device, the system MUST write a PNG and `manifest.json` using bundled adb within 20 seconds, with the device serial in the manifest.
+- req-4: When a valid Android record job names a connected device and `durationMs` at most 15000, the system MUST write a playable video and `manifest.json` within 35 seconds, with mime and duration within 2 seconds of the requested duration.
+- req-5: When a target is unreachable, no device is connected, or a bundled tool exits non-zero, the system MUST exit 1 and write `{"ok":false,"error":{"code","message","target"}}` without claiming artifacts; command-line usage errors MUST exit 2.
+- req-6: When `--json` is passed, stdout MUST contain only one JSON object parseable by `JSON.parse`, while logs and progress go to stderr.
+- req-7: When a web job names an optional Playwright `storageState` file, the system MUST use that state for the capture and MUST NOT copy the state file into `<out>` or echo its contents in the manifest or stdout.
+- req-8: When the release archive is unpacked on a clean Windows host with no global Playwright or adb on PATH, the system MUST run web and Android screenshot jobs using only its bundled tools.
+- Errors: exit 1 shape `{"ok":false,"error":{"code":"target_unreachable"|"no_device"|"tool_failed","message":"...","target":"web"|"android"}}`; exit 2 for bad CLI usage.
+
+## Risks
+| Risk | Assumption | Impact | Cheapest test | Timebox |
+|---|---|---|---|---|
+| Android recording is device-dependent | Bundled adb plus shell `screenrecord` works on a standard Android device or emulator | Android slice fails; need scrcpy or a device helper | Run bundled `adb exec-out screencap` and a 10s `screenrecord`, pull both, and play the video | 2 hours |
+| Playwright Chromium fails from a clean unpack | Pinned Chromium starts from the archive with no system install and no admin rights | Clean-host promise fails; need bootstrap or a different bundle | Unpack in a clean temp folder with PATH stripped; capture a local HTML page and a 5s video | 2 hours |
+| Logged-in pages block capture | A user-provided Playwright storage state is enough for target articles | Articles needing MFA or SSO still need manual steps or a scripted login | Capture a local session-gated page with a fixture storage state and verify no leak | 1 hour |
+| Video formats differ by target | Playwright WebM and Android MP4 are acceptable playable artifacts | Downstream article/CI tools need conversion | Play both files and check duration and mime with a local player and probe | 1 hour |
+| Bundle size or license blocks release | Playwright Chromium and platform-tools can be redistributed with notices; archive stays under a reasonable download | Cannot ship self-contained archive; must bootstrap or exclude a tool | Audit bundled licenses and measure the Windows archive size | 1 hour |
+| Desktop capture differs later | The CLI contract carries to Windows and Linux desktop helpers | Linux compositor and Windows capture work needs new backends | Spike one Windows window and one Linux window capture after the first slice | 1 day |
+
+## Done
+- Acceptance: req-1 through req-8 pass; a demo job captures a public web page still + 5s clip and an Android still + 5s clip into one folder with valid manifests; each failure case returns the documented error.
+- Definition of done: code merged; tests green; acceptance checks passed by hand once; README runs from an empty checkout; the clean-host bundle check passes.
+
+## Verification
+| Req | Test or command | Environment | Evidence |
+|---|---|---|---|
+| req-1 | `test/cli-web.test.js` web screenshot manifest | Windows host | test log, PNG, manifest.json |
+| req-2 | `test/cli-web.test.js` web record length and mime | Windows host | test log, video, manifest.json |
+| req-3 | `test/cli-android.test.js` android screenshot and serial | Windows host plus Android device | test log, PNG, manifest.json |
+| req-4 | `test/cli-android.test.js` android record length and mime | Windows host plus Android device | test log, video, manifest.json |
+| req-5 | `test/cli.test.js` failure manifest and exit codes | local | test log |
+| req-6 | `test/cli.test.js` stdout is one JSON object | local | test log |
+| req-7 | `test/cli-web.test.js` storageState capture and redaction | local | test log |
+| req-8 | `scripts/verify-bundle.ps1` clean PATH bundle check | clean Windows VM or temp host | command log, PNG, manifest.json |
+
+## First slice
+A Windows-hosted `stillreel run` that uses bundled Playwright Chromium and bundled adb to capture one web page screenshot and 5s video plus one Android screenshot and 5s video into one output folder with one JSON manifest, including the clean-PATH and failure paths.
+
+## Roadmap
+### Phase 1: Walking skeleton
+- Freeze the CLI job schema, manifest schema, and failing tests.
+- Bundle pinned Playwright Chromium and pass the web screenshot and recording checks.
+- Bundle pinned adb and pass the Android screenshot and recording checks.
+- Pass the clean-host bundle check, failure shapes, and JSON-only stdout checks.
+- Demo web and Android stills and clips from one manifest; document the README.
+
+### Phase 2: Desktop capture
+- Add Windows window and display screenshot capture with real OS APIs.
+- Add Windows short recording capture with the same manifest contract.
+- Add Linux X11 and Wayland capture helpers behind the same job contract.
+
+### Phase 3: Agent conveniences
+- Add recipe presets for article screenshots, app demos, and CI smoke evidence.
+- Add an MCP wrapper and agent skill over the stable CLI and manifest.
+- Add a CI action that installs the archive and uploads capture artifacts.
