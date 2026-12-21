@@ -21,7 +21,7 @@ const JOB_KEYS = new Set([
 
 const WEB_KEYS = new Set(['id', 'target', 'mode', 'url', 'durationMs', 'viewport', 'fullPage', 'storageState']);
 const ANDROID_KEYS = new Set(['id', 'target', 'mode', 'durationMs', 'device']);
-const WINDOWS_KEYS = new Set(['id', 'target', 'mode', 'window', 'display']);
+const WINDOWS_KEYS = new Set(['id', 'target', 'mode', 'durationMs', 'window', 'display']);
 
 export class UsageError extends Error {
   constructor(message) {

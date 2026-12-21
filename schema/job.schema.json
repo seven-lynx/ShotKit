@@ -96,8 +96,7 @@
             { "required": ["viewport"] },
             { "required": ["fullPage"] },
             { "required": ["storageState"] },
-            { "required": ["device"] },
-            { "required": ["durationMs"] }
+            { "required": ["device"] }
           ]
         }
       }

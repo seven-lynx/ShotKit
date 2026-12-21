@@ -13,7 +13,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { pngSize } from '../src/probe/media.js';
+import { pngSize, webmMeta } from '../src/probe/media.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
@@ -87,6 +87,29 @@ function skipIfNoDesktop(t) {
   if (hasDesktop()) return false;
   t.skip(process.platform === 'win32' ? 'no interactive desktop session on this host' : 'windows capture needs a Windows host');
   return true;
+}
+
+function checkWebmArtifact(manifest, outDir, expectedPath, jobId) {
+  assert.equal(manifest.artifacts.length, 1);
+  const art = manifest.artifacts[0];
+  const abs = path.join(outDir, expectedPath);
+  assert.ok(existsSync(abs), 'artifact file exists in the output directory');
+  assert.equal(art.path, expectedPath);
+  assert.equal(art.kind, 'video');
+  assert.equal(art.mime, 'video/webm');
+  assert.equal(art.jobId, jobId);
+  assert.equal(art.target, 'windows');
+  assert.equal(art.tool, 'win32-gdi');
+  const buf = readFileSync(abs);
+  assert.equal(art.bytes, buf.length);
+  assert.equal(art.sha256, createHash('sha256').update(buf).digest('hex'));
+  const meta = webmMeta(buf);
+  assert.equal(meta.playable, true, 'artifact file is a readable WebM');
+  assert.equal(meta.durationMs, art.durationMs, 'manifest duration is the probed WebM duration');
+  assert.equal(meta.width, art.width, 'manifest width is the probed WebM width');
+  assert.equal(meta.height, art.height, 'manifest height is the probed WebM height');
+  assert.ok(art.bytes > 5000, 'the WebM carries frames, not an empty container');
+  return art;
 }
 
 function checkPngArtifact(manifest, outDir, expectedPath, jobId) {
@@ -185,6 +208,60 @@ test('req-9: window screenshot captures a live notepad window by title match', (
   }
 });
 
+test('req-10: primary display recording writes playable WebM within 2s of requested under 45s', (t) => {
+  if (skipIfNoDesktop(t)) return;
+  const { cx, cy } = geometry();
+  const res = capture({ id: 'recdot', target: 'windows', mode: 'record', display: 1, durationMs: 2000 });
+  assert.equal(res.status, 0, `cli exit 0 (stderr: ${res.stderr})`);
+  assert.ok(res.elapsed < 45000, `recorded in ${res.elapsed}ms, inside the 45s budget`);
+  const manifest = parseOut(res);
+  assert.equal(manifest.ok, true);
+  const art = checkWebmArtifact(manifest, res.outDir, 'recdot.webm', 'recdot');
+  assert.equal(art.width, cx, 'WebM width is the primary monitor width the OS reports');
+  assert.equal(art.height, cy, 'WebM height is the primary monitor height the OS reports');
+  assert.ok(Math.abs(art.durationMs - 2000) <= 2000, `probed ${art.durationMs}ms within 2s of 2000ms`);
+  assert.equal(art.display, 1, 'manifest records the monitor index');
+  assert.match(manifest.tools.windowsBuild, /^\d+\.\d+\.\d+(\.\d+)?$/);
+  assert.match(manifest.tools.ffmpeg, /^ffmpeg-\d+$/);
+});
+
+test('req-10: window recording captures a live notepad window with matched title and geometry', (t) => {
+  if (skipIfNoDesktop(t)) return;
+  const tag = `shotkit-rec-${process.pid}-${Date.now()}`;
+  const file = path.join(os.tmpdir(), `${tag}.txt`);
+  writeFileSync(file, 'shotkit recording probe');
+  const child = spawn('notepad.exe', [file], { detached: true });
+  child.unref();
+  try {
+    let captured = null;
+    for (let attempt = 0; attempt < 6 && !captured; attempt += 1) {
+      const res = capture({ id: tag, target: 'windows', mode: 'record', window: tag, durationMs: 1500 });
+      if (res.status === 0) {
+        captured = res;
+        break;
+      }
+      const out = parseOut(res);
+      if (out.error?.code !== 'target_unreachable') {
+        assert.fail(`unexpected record failure: exit ${res.status} ${res.stdout.trim() || res.stderr}`);
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+    }
+    assert.ok(captured, 'the notepad window became visible and was recorded');
+    const manifest = parseOut(captured);
+    const art = checkWebmArtifact(manifest, captured.outDir, `${tag}.webm`, tag);
+    assert.ok(Math.abs(art.durationMs - 1500) <= 2000, `probed ${art.durationMs}ms within 2s of 1500ms`);
+    const rect = windowRect(tag);
+    assert.ok(rect.found, `a visible window title still contains the tag (title: ${rect.title})`);
+    assert.equal(art.width, rect.width, 'recorded width equals the live window rect');
+    assert.equal(art.height, rect.height, 'recorded height equals the live window rect');
+    assert.equal(art.window, rect.title, 'manifest records the matched window title');
+  } finally {
+    try { process.kill(child.pid); } catch { /* already gone */ }
+    try { fixture(CLOSE_FIXTURE, ['-TitleMatch', tag]); } catch { /* ignore */ }
+    rmSync(file, { force: true });
+  }
+});
+
 test('req-5 shape: a window title that matches nothing exits 1 with target_unreachable', () => {
   const res = capture({
     id: 'ghost',
@@ -205,10 +282,15 @@ test('req-5 shape: a window title that matches nothing exits 1 with target_unrea
 });
 
 test('req-5 shape: a display index beyond the attached monitors exits 1 with target_unreachable', () => {
-  const res = capture({ id: 'far', target: 'windows', mode: 'screenshot', display: 99 });
-  assert.equal(res.status, 1);
-  const out = parseOut(res);
-  assert.equal(out.error.code, 'target_unreachable');
-  assert.equal(out.error.target, 'windows');
-  assert.deepEqual(out.artifacts, []);
+  for (const mode of ['screenshot', 'record']) {
+    const job = mode === 'record'
+      ? { id: 'far', target: 'windows', mode, display: 99, durationMs: 1000 }
+      : { id: 'far', target: 'windows', mode, display: 99 };
+    const res = capture(job);
+    assert.equal(res.status, 1, `${mode} exits 1`);
+    const out = parseOut(res);
+    assert.equal(out.error.code, 'target_unreachable');
+    assert.equal(out.error.target, 'windows');
+    assert.deepEqual(out.artifacts, []);
+  }
 });

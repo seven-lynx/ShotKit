@@ -99,6 +99,8 @@ const badJobs = [
   ['zero display on windows', { target: 'windows', mode: 'screenshot', display: 0 }, /display/],
   ['non-integer display on windows', { target: 'windows', mode: 'screenshot', display: 1.5 }, /display/],
   ['record without durationMs', { target: 'web', mode: 'record', url: 'https://example.test/' }, /durationMs/],
+  ['windows record without durationMs', { target: 'windows', mode: 'record' }, /durationMs/],
+  ['windows record duration over 15000', { target: 'windows', mode: 'record', durationMs: 16000 }, /durationMs/],
   ['record duration over 15000', { target: 'web', mode: 'record', url: 'https://example.test/', durationMs: 16000 }, /durationMs/],
   ['record duration under 100', { target: 'android', mode: 'record', device: 'XYZ', durationMs: 50 }, /durationMs/],
   ['non-integer duration', { target: 'web', mode: 'record', url: 'https://example.test/', durationMs: 1000.5 }, /durationMs/],

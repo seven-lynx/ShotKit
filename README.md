@@ -31,7 +31,7 @@ Or a document of jobs that share one output directory and one manifest (`example
 ] }
 ```
 
-`target` is `web` (bundled Playwright Chromium), `android` (bundled adb, device serial required), or `windows` (native Win32 capture: `window` picks the topmost visible window whose title contains the string, `display` names a 1-based monitor, default primary). `mode` is `screenshot` (PNG) or `record` (WebM on web, MP4 on Android; `durationMs` up to 15000). Web jobs may name a Playwright `storageState` file; it is applied to the capture but never copied into the output directory or echoed in the manifest.
+`target` is `web` (bundled Playwright Chromium), `android` (bundled adb, device serial required), or `windows` (native Win32 capture: `window` picks the topmost visible window whose title contains the string, `display` names a 1-based monitor, default primary). `mode` is `screenshot` (PNG) or `record` (WebM on web and Windows, MP4 on Android; `durationMs` up to 15000); Windows recording uses the bundled ffmpeg to encode frames captured through the same Win32 calls. Web jobs may name a Playwright `storageState` file; it is applied to the capture but never copied into the output directory or echoed in the manifest.
 
 The manifest (`out\capture\manifest.json`) lists every artifact with `path`, `mime`, `bytes`, `sha256`, probed `width`/`height`, probed `durationMs` for videos, the target, and the pinned tool versions that produced it. Failures look like:
 
@@ -43,7 +43,7 @@ with `code` one of `target_unreachable`, `no_device`, `tool_failed` (`usage` for
 
 ## Bundled toolchains
 
-`npm run bundle` prepares `vendor/` from the versions pinned in the repository (see `scripts/bundle.mjs`): Playwright Chromium (pinned via `playwright-core`) into `vendor/browsers`, and the pinned platform-tools `adb` build into `vendor/platform-tools` (from `ANDROID_HOME` when set, otherwise the default SDK location). Release archives ship `vendor/` intact; `scripts/verify-bundle.ps1 -DeviceSerial <serial>` re-checks the clean-host promise (req-8) with PATH stripped to the system directories:
+`npm run bundle` prepares `vendor/` from the versions pinned in the repository (see `scripts/bundle.mjs`): Playwright Chromium and its ffmpeg build (pinned via `playwright-core`) into `vendor/browsers`, and the pinned platform-tools `adb` build into `vendor/platform-tools` (from `ANDROID_HOME` when set, otherwise the default SDK location). Release archives ship `vendor/` intact; `scripts/verify-bundle.ps1 -DeviceSerial <serial>` re-checks the clean-host promise (req-8) with PATH stripped to the system directories:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-bundle.ps1 -DeviceSerial <serial>

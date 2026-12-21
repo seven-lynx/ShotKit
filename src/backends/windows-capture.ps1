@@ -1,14 +1,20 @@
 # shotkit windows capture: real Win32 APIs, no third-party binaries.
 # Screenshot: EnumWindows + PrintWindow(PW_RENDERFULLCONTENT) with a screen
 # BitBlt fallback for the window path, EnumDisplayMonitors + screen BitBlt for
-# the display path. DPI-aware so geometry is physical pixels. Prints exactly
-# one JSON object on stdout: geometry on success, {"error": ...} plus exit 1
-# on failure.
+# the display path. DPI-aware so geometry is physical pixels.
+# Record: the same target selection captures JPEG frames (screen BitBlt, or
+# PrintWindow with the same BitBlt fallback for a window) and pipes them into
+# the bundled ffmpeg, which encodes VP9 WebM.
+# Prints exactly one JSON object on stdout: geometry on success, {"error": ...}
+# plus exit 1 on failure.
 param(
   [Parameter(Mandatory = $true)][string]$Mode,
   [string]$Window = '',
   [int]$Display = 1,
-  [Parameter(Mandatory = $true)][string]$OutFile
+  [Parameter(Mandatory = $true)][string]$OutFile,
+  [int]$DurationMs = 0,
+  [int]$Fps = 8,
+  [string]$Ffmpeg = ''
 )
 $ErrorActionPreference = 'Stop'
 
@@ -120,16 +126,47 @@ function Write-Json($obj) {
   ConvertTo-Json -InputObject $obj -Compress -Depth 4
 }
 
+function Fail($code, $message) {
+  Write-Json ([pscustomobject]@{ error = $code; message = $message })
+  exit 1
+}
+
+function New-FrameBitmap {
+  param([string]$Kind, [IntPtr]$Hwnd, $Rect, [int]$W, [int]$H)
+  $bmp = New-Object System.Drawing.Bitmap($W, $H)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $fallback = $false
+  try {
+    if ($Kind -eq 'window') {
+      $hdc = $g.GetHdc()
+      $printed = $false
+      try { $printed = [Native]::PrintWindow($Hwnd, $hdc, 2) } finally { $g.ReleaseHdc($hdc) }
+      if (-not $printed) {
+        $g.CopyFromScreen($Rect.left, $Rect.top, 0, 0, (New-Object System.Drawing.Size($W, $H)))
+        $fallback = $true
+      }
+    } else {
+      $g.CopyFromScreen($Rect.left, $Rect.top, 0, 0, (New-Object System.Drawing.Size($W, $H)))
+    }
+  } finally {
+    $g.Dispose()
+  }
+  return [pscustomobject]@{ Bitmap = $bmp; Fallback = $fallback }
+}
+
 try { [Native]::SetProcessDPIAware() | Out-Null } catch { }
 
 try {
-  if ($Mode -ne 'screenshot') {
-    Write-Json ([pscustomobject]@{ error = 'bad_mode'; message = "unsupported mode $Mode" })
-    exit 1
+  if ($Mode -ne 'screenshot' -and $Mode -ne 'record') {
+    Fail 'bad_mode' "unsupported mode $Mode"
   }
 
   $warnings = @()
-  $bmp = $null
+  $kind = ''
+  $targetHwnd = [IntPtr]::Zero
+  $title = ''
+  $displayIndex = $null
+  $hwndOut = $null
 
   if ($Window -ne '') {
     # Window path: topmost visible window whose title contains the match.
@@ -139,73 +176,147 @@ try {
       if ($pair.Value.ToLowerInvariant().Contains($needle)) { $hit = $pair; break }
     }
     if ($null -eq $hit) {
-      Write-Json ([pscustomobject]@{ error = 'window_not_found'; message = "no visible window title matches ""$Window""" })
-      exit 1
+      Fail 'window_not_found' "no visible window title matches ""$Window"""
     }
     $rect = New-Object Native+RECT
     [Native]::GetWindowRect($hit.Key, [ref]$rect) | Out-Null
     $w = $rect.right - $rect.left
     $h = $rect.bottom - $rect.top
     if ($w -lt 1 -or $h -lt 1 -or $rect.left -le -32000) {
-      Write-Json ([pscustomobject]@{ error = 'window_offscreen'; message = "window ""$($hit.Value)"" is minimized or off-screen" })
-      exit 1
+      Fail 'window_offscreen' "window ""$($hit.Value)"" is minimized or off-screen"
     }
-    $bmp = New-Object System.Drawing.Bitmap($w, $h)
-    $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $hdc = $g.GetHdc()
-    $printed = [Native]::PrintWindow($hit.Key, $hdc, 2) # PW_RENDERFULLCONTENT
-    $g.ReleaseHdc($hdc)
-    if (-not $printed) {
-      $warnings += 'PrintWindow failed; captured the window area from the screen instead'
-      $g.CopyFromScreen($rect.left, $rect.top, 0, 0, (New-Object System.Drawing.Size($w, $h)))
-    }
-    $g.Dispose()
-    $info = [ordered]@{
-      kind    = 'window'
-      title   = $hit.Value
-      hwnd    = [int64]$hit.Key
-      x       = $rect.left
-      y       = $rect.top
-      width   = $w
-      height  = $h
-      display = $null
-    }
+    $kind = 'window'
+    $targetHwnd = $hit.Key
+    $title = $hit.Value
+    $hwndOut = [int64]$hit.Key
   } else {
     # Display path: 1-based monitor index, BitBlt of that monitor's area.
     $monitors = [Native]::ListMonitors()
     if ($Display -lt 1 -or $Display -gt $monitors.Length) {
-      Write-Json ([pscustomobject]@{ error = 'display_not_found'; message = "display $Display does not exist ($($monitors.Length) monitor(s) attached)" })
-      exit 1
+      Fail 'display_not_found' "display $Display does not exist ($($monitors.Length) monitor(s) attached)"
     }
     $mon = $monitors[$Display - 1]
     $rect = $mon.rect
     $w = $rect.right - $rect.left
     $h = $rect.bottom - $rect.top
     if ($w -lt 1 -or $h -lt 1) {
-      Write-Json ([pscustomobject]@{ error = 'display_not_found'; message = "display $Display has no area" })
-      exit 1
+      Fail 'display_not_found' "display $Display has no area"
     }
-    $bmp = New-Object System.Drawing.Bitmap($w, $h)
-    $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $g.CopyFromScreen($rect.left, $rect.top, 0, 0, (New-Object System.Drawing.Size($w, $h)))
-    $g.Dispose()
+    $kind = 'display'
+    $title = $mon.device
+    $displayIndex = $Display
+  }
+
+  if ($Mode -eq 'screenshot') {
+    $frame = New-FrameBitmap -Kind $kind -Hwnd $targetHwnd -Rect $rect -W $w -H $h
+    if ($frame.Fallback) {
+      $warnings += 'PrintWindow failed; captured the window area from the screen instead'
+    }
+    $dir = Split-Path -Parent $OutFile
+    if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force }
+    $frame.Bitmap.Save($OutFile, [System.Drawing.Imaging.ImageFormat]::Png)
+    $frame.Bitmap.Dispose()
     $info = [ordered]@{
-      kind    = 'display'
-      title   = $mon.device
-      hwnd    = $null
+      kind    = $kind
+      title   = $title
+      hwnd    = $hwndOut
       x       = $rect.left
       y       = $rect.top
       width   = $w
       height  = $h
-      display = $Display
+      display = $displayIndex
+    }
+  } else {
+    if ($DurationMs -lt 1) { Fail 'bad_duration' 'record duration must be positive' }
+    if ($Fps -lt 1) { Fail 'bad_fps' 'record fps must be positive' }
+    if ($Ffmpeg -eq '' -or -not (Test-Path -LiteralPath $Ffmpeg)) {
+      Fail 'ffmpeg_missing' 'bundled ffmpeg not found'
+    }
+    $frameCount = [Math]::Max(1, [int][Math]::Round(($DurationMs * $Fps) / 1000.0))
+    $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() |
+      Where-Object { $_.MimeType -eq 'image/jpeg' } | Select-Object -First 1
+    if ($null -eq $jpeg) { Fail 'capture_failed' 'no JPEG encoder available' }
+
+    $dir = Split-Path -Parent $OutFile
+    if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force }
+
+    $ffArgs = @(
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', "$Fps", '-i', 'pipe:0',
+      '-an', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8',
+      '-b:v', '0', '-crf', '38', '-f', 'webm', $OutFile
+    )
+    $quoted = foreach ($a in $ffArgs) {
+      if ($a -match '[\s"]') { '"' + ($a -replace '"', '\"') + '"' } else { $a }
+    }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $Ffmpeg
+    $psi.Arguments = ($quoted -join ' ')
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $errTask = $proc.StandardError.ReadToEndAsync()
+    $stdin = $proc.StandardInput.BaseStream
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $fallbackSeen = $false
+    try {
+      for ($i = 0; $i -lt $frameCount; $i += 1) {
+        $frame = New-FrameBitmap -Kind $kind -Hwnd $targetHwnd -Rect $rect -W $w -H $h
+        if ($frame.Fallback) { $fallbackSeen = $true }
+        $ms = New-Object System.IO.MemoryStream
+        try {
+          $encParams = New-Object System.Drawing.Imaging.EncoderParameters(1)
+          $encParams.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter(
+            [System.Drawing.Imaging.Encoder]::Quality, [long]70)
+          $frame.Bitmap.Save($ms, $jpeg, $encParams)
+          $bytes = $ms.ToArray()
+        } finally {
+          $frame.Bitmap.Dispose()
+          $ms.Dispose()
+        }
+        $stdin.Write($bytes, 0, $bytes.Length)
+        $stdin.Flush()
+        $due = [int](($i + 1) * 1000.0 / $Fps)
+        $wait = $due - [int]$sw.ElapsedMilliseconds
+        if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
+      }
+      $stdin.Close()
+    } catch {
+      try { $stdin.Close() } catch { }
+      try { if (-not $proc.HasExited) { $proc.Kill() } } catch { }
+      throw
+    }
+    if (-not $proc.WaitForExit(35000)) {
+      try { $proc.Kill() } catch { }
+      Fail 'ffmpeg_failed' 'ffmpeg did not finish encoding within 35s'
+    }
+    $errText = $errTask.GetAwaiter().GetResult()
+    if ($proc.ExitCode -ne 0) {
+      Fail 'ffmpeg_failed' ("ffmpeg exited " + $proc.ExitCode + ": " + $errText.Trim())
+    }
+    if (-not (Test-Path -LiteralPath $OutFile)) {
+      Fail 'output_missing' 'ffmpeg wrote no output file'
+    }
+    if ($fallbackSeen) {
+      $warnings += 'PrintWindow failed; captured the window area from the screen instead'
+    }
+    $info = [ordered]@{
+      kind    = $kind
+      title   = $title
+      hwnd    = $hwndOut
+      x       = $rect.left
+      y       = $rect.top
+      width   = $w
+      height  = $h
+      display = $displayIndex
+      frames  = $frameCount
+      fps     = $Fps
     }
   }
-
-  $dir = Split-Path -Parent $OutFile
-  if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-  if (Test-Path $OutFile) { Remove-Item $OutFile -Force }
-  $bmp.Save($OutFile, [System.Drawing.Imaging.ImageFormat]::Png)
-  $bmp.Dispose()
 
   $osBuild = [Environment]::OSVersion.Version.ToString()
   try {
