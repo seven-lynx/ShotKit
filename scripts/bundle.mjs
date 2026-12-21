@@ -85,8 +85,8 @@ function bundleAdb({ force }) {
   }
   rmSync(dst, { recursive: true, force: true });
   mkdirSync(dst, { recursive: true });
-  for (const f of ['adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll']) {
-    cpSync(path.join(src, f), path.join(dst, f));
+  for (const f of ['adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'NOTICE.txt', 'source.properties']) {
+    if (existsSync(path.join(src, f))) cpSync(path.join(src, f), path.join(dst, f));
   }
   return { already: false };
 }
