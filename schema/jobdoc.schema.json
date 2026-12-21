@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/seven-lynx/shotkit/schema/jobdoc.schema.json",
+  "title": "ShotKit job document (schemaVersion 1)",
+  "description": "The --job file: exactly one CaptureJob, or a multi-job document whose jobs run in order into one output directory and one manifest.",
+  "oneOf": [
+    { "$ref": "job.schema.json" },
+    {
+      "type": "object",
+      "required": ["schemaVersion", "jobs"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "jobs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "job.schema.json" }
+        }
+      }
+    }
+  ]
+}

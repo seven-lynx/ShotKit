@@ -4,11 +4,18 @@
   "private": true,
   "description": "ShotKit - cross-platform screenshot and recording CLI for agents and CI",
   "type": "module",
+  "bin": {
+    "shotkit": "src/cli.js"
+  },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test --test-concurrency=1",
+    "bundle": "node scripts/bundle.mjs"
   },
   "engines": {
     "node": ">=22"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
 }

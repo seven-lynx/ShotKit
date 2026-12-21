@@ -2,40 +2,73 @@
 
 [![progress](docs/badges/progress.svg)](docs/plan.md)
 
-ShotKit is a local-first screenshot and short-recording CLI for people, agents, and CI. It aims to capture web pages, Android devices, and later Windows and Linux desktop windows through one non-interactive job contract and return one JSON manifest.
-
-> Status: early development. This repository currently holds the plan, scaffolding, and first tests; the capture implementation is landing through the walking-skeleton segment described in [docs/plan.md](docs/plan.md).
+ShotKit is a local-first screenshot and short-recording CLI for people, agents, and CI. It captures web pages and Android devices through one non-interactive job contract and returns one JSON manifest. Windows and Linux desktop capture is the next slice.
 
 ## Why ShotKit
 
 Capturing product screenshots and demo clips usually means remembering several tools, flags, and device steps across Playwright, adb, and native capture utilities. ShotKit bundles the tools it needs and makes failures explicit, so an agent can run one command and trust the resulting files.
 
-## Target first slice
-
-- Windows host
-- Bundled Playwright Chromium for web screenshots and short recordings
-- Bundled adb for Android screenshots and short recordings
-- One output folder with one `manifest.json`
-- Optional Playwright `storageState` support without leaking the state file
-
-## Planned CLI
+## Usage
 
 ```powershell
-shotkit run --job job.json --out out\capture --json
+node src\cli.js run --job job.json --out out\capture --json
 ```
 
-`docs/plan.md` is the plan for the first slice, data and interface contract, risks, and roadmap. [docs/adr/0001-local-cli-and-bundled-toolchains.md](docs/adr/0001-local-cli-and-bundled-toolchains.md) records the CLI and bundled-toolchain decision.
+With `--json`, stdout is exactly one JSON object (the manifest); all logs go to stderr. The exit code is the contract: `0` success, `1` target or tool failure with a documented error object, `2` command-line or job-file usage error.
+
+A job file holds one capture:
+
+```json
+{ "id": "hero", "target": "web", "mode": "screenshot", "url": "https://example.com/", "viewport": { "width": 1280, "height": 800 } }
+```
+
+Or a document of jobs that share one output directory and one manifest (`examples/demo.jobs.json` is a ready-made web + Android demo):
+
+```json
+{ "schemaVersion": 1, "jobs": [
+  { "id": "web-still", "target": "web", "mode": "screenshot", "url": "https://example.com/" },
+  { "id": "phone-clip", "target": "android", "mode": "record", "device": "<serial>", "durationMs": 5000 }
+] }
+```
+
+`target` is `web` (bundled Playwright Chromium) or `android` (bundled adb, device serial required). `mode` is `screenshot` (PNG) or `record` (WebM on web, MP4 on Android; `durationMs` up to 15000). Web jobs may name a Playwright `storageState` file; it is applied to the capture but never copied into the output directory or echoed in the manifest.
+
+The manifest (`out\capture\manifest.json`) lists every artifact with `path`, `mime`, `bytes`, `sha256`, probed `width`/`height`, probed `durationMs` for videos, the target, and the pinned tool versions that produced it. Failures look like:
+
+```json
+{ "ok": false, "artifacts": [], "error": { "code": "target_unreachable", "message": "...", "target": "web" } }
+```
+
+with `code` one of `target_unreachable`, `no_device`, `tool_failed` (`usage` for exit-2 inputs). See [docs/plan.md](docs/plan.md) for the full interface and [docs/adr/0001-local-cli-and-bundled-toolchains.md](docs/adr/0001-local-cli-and-bundled-toolchains.md) for why the tools are bundled.
+
+## Bundled toolchains
+
+`npm run bundle` prepares `vendor/` from the versions pinned in the repository (see `scripts/bundle.mjs`): Playwright Chromium (pinned via `playwright-core`) into `vendor/browsers`, and the pinned platform-tools `adb` build into `vendor/platform-tools` (from `ANDROID_HOME` when set, otherwise the default SDK location). Release archives ship `vendor/` intact; `scripts/verify-bundle.ps1 -DeviceSerial <serial>` re-checks the clean-host promise (req-8) with PATH stripped to the system directories:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-bundle.ps1 -DeviceSerial <serial>
+```
+
+## Demo
+
+One command captures a public page still + 5s clip and an Android still + 5s clip into one folder with one manifest:
+
+```powershell
+node src\cli.js run --job examples\demo.jobs.json --out demo --json
+```
 
 ## Development
 
 Requires Node.js 22 or newer.
 
 ```powershell
-npm test
+npm install
+npm run bundle   # pins Playwright Chromium and adb into vendor/
+npm test         # contract + real-capture checks (needs an Android device attached)
 node rundown.mjs brief
 ```
 
-The generated `rundown.mjs`, `.cmd`, and `.ps1` wrappers call the local rundown tool; `.rundown/` is clone-local and never committed. Update the plan with `docs/plan.md` before changing the contract.
+`docs/plan.md` is the plan for the first slice, data and interface contract, risks, and roadmap. Update it before changing the contract. The generated `rundown.mjs`, `.cmd`, and `.ps1` wrappers call the local rundown tool; `.rundown/` is clone-local and never committed.
 
 ## License
 

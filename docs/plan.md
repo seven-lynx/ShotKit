@@ -22,6 +22,14 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 
 ## Interfaces
 ### `shotkit run --job <job.json> --out <dir> [--json]`
+- Frozen contract: `schema/jobdoc.schema.json` (the job file),
+  `schema/job.schema.json` (one CaptureJob), and
+  `schema/manifest.schema.json` (`manifest.json` and the `--json` stdout object),
+  all `schemaVersion` 1. The job file holds exactly one CaptureJob or a
+  multi-job document `{"schemaVersion":1,"jobs":[...]}`; a multi-job document
+  runs its jobs in order into one directory with one manifest.
+- Output streams: logs and progress always go to stderr; stdout is the one JSON
+  object when `--json` is passed, otherwise a one-line human summary.
 - req-1: When a valid web screenshot job includes `url`, the system MUST write a PNG and `manifest.json` in `<out>` within 30 seconds, with sha256, dimensions, target, and tool versions in the manifest.
 - req-2: When a valid web record job includes `url` and `durationMs` at most 15000, the system MUST write a playable video and `manifest.json` within 45 seconds, with mime and durationMs within 2 seconds of the requested duration.
 - req-3: When a valid Android screenshot job names a connected device, the system MUST write a PNG and `manifest.json` using bundled adb within 20 seconds, with the device serial in the manifest.
@@ -53,10 +61,10 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 | req-2 | `test/cli-web.test.js` web record length and mime | Windows host | test log, video, manifest.json |
 | req-3 | `test/cli-android.test.js` android screenshot and serial | Windows host plus Android device | test log, PNG, manifest.json |
 | req-4 | `test/cli-android.test.js` android record length and mime | Windows host plus Android device | test log, video, manifest.json |
-| req-5 | `test/cli.test.js` failure manifest and exit codes | local | test log |
-| req-6 | `test/cli.test.js` stdout is one JSON object | local | test log |
+| req-5 | `test/cli.test.js`, `test/cli-web.test.js`, `test/cli-android.test.js`, `test/cli-bundle.test.js` failure shapes and exit codes | local | test log |
+| req-6 | `test/cli-bundle.test.js` stdout is one JSON object | local | test log |
 | req-7 | `test/cli-web.test.js` storageState capture and redaction | local | test log |
-| req-8 | `scripts/verify-bundle.ps1` clean PATH bundle check | clean Windows VM or temp host | command log, PNG, manifest.json |
+| req-8 | `test/cli-bundle.test.js` clean-PATH captures and `scripts/verify-bundle.ps1` | clean Windows host or this checkout with PATH stripped | command log, PNG, manifest.json |
 
 ## First slice
 A Windows-hosted `shotkit run` that uses bundled Playwright Chromium and bundled adb to capture one web page screenshot and 5s video plus one Android screenshot and 5s video into one output folder with one JSON manifest, including the clean-PATH and failure paths.
