@@ -2,7 +2,7 @@
 
 [![progress](docs/badges/progress.svg)](docs/plan.md)
 
-ShotKit is a local-first screenshot and short-recording CLI for people, agents, and CI. It captures web pages and Android devices through one non-interactive job contract and returns one JSON manifest. Windows and Linux desktop capture is the next slice.
+ShotKit is a local-first screenshot and short-recording CLI for people, agents, and CI. It captures web pages, Android devices, and the Windows desktop through one non-interactive job contract and returns one JSON manifest. Linux desktop capture is the next slice.
 
 ## Why ShotKit
 
@@ -31,7 +31,7 @@ Or a document of jobs that share one output directory and one manifest (`example
 ] }
 ```
 
-`target` is `web` (bundled Playwright Chromium) or `android` (bundled adb, device serial required). `mode` is `screenshot` (PNG) or `record` (WebM on web, MP4 on Android; `durationMs` up to 15000). Web jobs may name a Playwright `storageState` file; it is applied to the capture but never copied into the output directory or echoed in the manifest.
+`target` is `web` (bundled Playwright Chromium), `android` (bundled adb, device serial required), or `windows` (native Win32 capture: `window` picks the topmost visible window whose title contains the string, `display` names a 1-based monitor, default primary). `mode` is `screenshot` (PNG) or `record` (WebM on web, MP4 on Android; `durationMs` up to 15000). Web jobs may name a Playwright `storageState` file; it is applied to the capture but never copied into the output directory or echoed in the manifest.
 
 The manifest (`out\capture\manifest.json`) lists every artifact with `path`, `mime`, `bytes`, `sha256`, probed `width`/`height`, probed `durationMs` for videos, the target, and the pinned tool versions that produced it. Failures look like:
 

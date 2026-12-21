@@ -91,6 +91,13 @@ const badJobs = [
   ['web without url', { target: 'web', mode: 'screenshot' }, /url/],
   ['non-http url', { target: 'web', mode: 'screenshot', url: 'ftp://example.test/' }, /url/],
   ['android without device', { target: 'android', mode: 'screenshot' }, /device/],
+  ['url on windows', { target: 'windows', mode: 'screenshot', url: 'https://example.test/' }, /not valid for target/],
+  ['device on windows', { target: 'windows', mode: 'screenshot', device: 'XYZ' }, /not valid for target/],
+  ['window on web', { target: 'web', mode: 'screenshot', url: 'https://example.test/', window: 'Notepad' }, /not valid for target/],
+  ['window on android', { target: 'android', mode: 'screenshot', device: 'XYZ', window: 'Notepad' }, /not valid for target/],
+  ['empty window on windows', { target: 'windows', mode: 'screenshot', window: '  ' }, /window/],
+  ['zero display on windows', { target: 'windows', mode: 'screenshot', display: 0 }, /display/],
+  ['non-integer display on windows', { target: 'windows', mode: 'screenshot', display: 1.5 }, /display/],
   ['record without durationMs', { target: 'web', mode: 'record', url: 'https://example.test/' }, /durationMs/],
   ['record duration over 15000', { target: 'web', mode: 'record', url: 'https://example.test/', durationMs: 16000 }, /durationMs/],
   ['record duration under 100', { target: 'android', mode: 'record', device: 'XYZ', durationMs: 50 }, /durationMs/],
@@ -151,13 +158,14 @@ test('schema freeze: job.schema.json pins the contract the plan names', () => {
   const job = loadSchema('job.schema.json');
   assert.deepEqual([...job.required].sort(), ['mode', 'target']);
   assert.equal(job.additionalProperties, false);
-  assert.deepEqual(job.properties.target.enum, ['web', 'android']);
+  assert.deepEqual(job.properties.target.enum, ['web', 'android', 'windows']);
   assert.deepEqual(job.properties.mode.enum, ['screenshot', 'record']);
   assert.equal(job.properties.durationMs.maximum, 15000);
   const requiredProps = new Set(Object.keys(job.properties));
-  for (const field of ['url', 'device', 'storageState', 'viewport', 'fullPage', 'id', 'durationMs']) {
+  for (const field of ['url', 'device', 'storageState', 'viewport', 'fullPage', 'id', 'durationMs', 'window', 'display']) {
     assert.ok(requiredProps.has(field), `job schema names ${field}`);
   }
+  assert.equal(job.properties.display.minimum, 1);
 });
 
 test('schema freeze: manifest.schema.json pins the manifest and artifact contract', () => {
@@ -176,4 +184,8 @@ test('schema freeze: manifest.schema.json pins the manifest and artifact contrac
   }
   assert.match(artifact.properties.sha256.pattern, /0-9a-f/);
   assert.deepEqual(artifact.properties.mime.enum, ['image/png', 'video/webm', 'video/mp4']);
+  assert.equal(artifact.properties.window.type, 'string');
+  assert.equal(artifact.properties.display.minimum, 1);
+  assert.deepEqual([...artifact.properties.target.enum].sort(), ['android', 'web', 'windows']);
+  assert.deepEqual([...manifest.properties.error.oneOf[1].properties.target.enum].sort(), ['android', 'web', 'windows']);
 });

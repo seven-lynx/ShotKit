@@ -34,7 +34,7 @@
           "properties": {
             "code": { "enum": ["target_unreachable", "no_device", "tool_failed", "usage"] },
             "message": { "type": "string" },
-            "target": { "enum": ["web", "android"] }
+            "target": { "enum": ["web", "android", "windows"] }
           }
         }
       ]
@@ -57,7 +57,9 @@
         "width": { "type": "integer", "minimum": 1 },
         "height": { "type": "integer", "minimum": 1 },
         "durationMs": { "type": "integer", "minimum": 1 },
-        "target": { "enum": ["web", "android"] },
+        "target": { "enum": ["web", "android", "windows"] },
+        "window": { "type": "string", "description": "Windows capture: the matched top-level window title." },
+        "display": { "type": "integer", "minimum": 1, "description": "Windows capture: the 1-based monitor index." },
         "jobId": { "type": "string" },
         "createdAt": { "type": "string", "description": "ISO-8601 UTC." },
         "tool": { "type": "string" },

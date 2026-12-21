@@ -16,6 +16,7 @@ import { UsageError, parseJobDocument } from './jobdoc.js';
 import { failureManifest, successManifest, usageFailure } from './manifest.js';
 import { captureWeb } from './backends/web.js';
 import { captureAndroid } from './backends/android.js';
+import { captureWindows } from './backends/windows.js';
 
 const USAGE_TEXT = 'usage: shotkit run --job <job.json> --out <dir> [--json]';
 
@@ -89,7 +90,7 @@ async function run(argv) {
     const tools = {};
     for (const one of jobs) {
       log(`running ${one.target}/${one.mode}${one.id ? ` job "${one.id}"` : ''} -> ${outDir}`);
-      const capture = one.target === 'web' ? captureWeb : captureAndroid;
+      const capture = one.target === 'web' ? captureWeb : one.target === 'windows' ? captureWindows : captureAndroid;
       let result;
       try {
         result = await capture(one, { outDir, log });
