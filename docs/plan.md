@@ -45,6 +45,8 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 - Prints one `schemaVersion` 1 job document (the multi-job form) to stdout for a named preset: `article` (web desktop full-page still + mobile still), `app-demo` (web still + clip, plus Android still + clip with `--device`), or `ci-smoke` (web still + short clip). The document is validated by the same job rules as `run`; an unknown recipe or bad option is a usage error (exit 2).
 ### MCP wrapper and agent skill
 - `src/mcp-server.js` (`shotkit-mcp`) speaks MCP over stdio and wraps only the CLI and manifest: `shotkit_run` spawns `shotkit run --json`, `shotkit_recipe` calls the recipe builder, and `shotkit_manifest` reads `manifest.json`. The agent skill ships at `skills/shotkit/SKILL.md`. Neither duplicates capture logic.
+### CI action (`action.yml`)
+- Composite action installs ShotKit from a release archive (`archive-url` or a `version` release asset matched to the runner OS), runs one capture via the same CLI (`job` or a `recipe` preset), and uploads the output directory with `actions/upload-artifact@v4`. Outputs: `root`, `out`, `manifest`. `examples/ci/shotkit-smoke.yml` shows a smoke-evidence workflow; no capture logic lives in the action.
 - Errors: exit 1 shape `{"ok":false,"error":{"code":"target_unreachable"|"no_device"|"tool_failed","message":"...","target":"web"|"android"|"windows"|"linux"}}`; exit 2 for bad CLI usage. A desktop job whose window title matches nothing or whose display index is out of range is `target_unreachable`.
 
 ## Risks

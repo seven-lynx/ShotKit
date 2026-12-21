@@ -84,6 +84,21 @@ Point an MCP client at it with the absolute path to `src/mcp-server.js`:
 
 The agent skill that explains when and how to call the CLI or MCP tools ships at `skills/shotkit/SKILL.md`.
 
+## CI action
+
+`action.yml` is a composite GitHub action that installs a ShotKit release archive, runs one capture, and uploads the output directory (artifacts plus `manifest.json`) as a workflow artifact. Pass `job` (a job file path) or `recipe` + `url` (plus optional `device` and `duration-ms`); `version` or `archive-url` picks the archive (release asset names are matched to the runner OS, or pass an explicit `.zip`/`.tar.gz`/`.tgz`). Outputs are `root`, `out`, and `manifest`.
+
+```yaml
+- uses: seven-lynx/shotkit@main
+  with:
+    recipe: ci-smoke
+    url: https://example.com/
+    duration-ms: 2000
+    artifact-name: shotkit-smoke
+```
+
+A complete workflow, including reading the manifest, is in `examples/ci/shotkit-smoke.yml`.
+
 ## Demo
 
 One command captures a public page still + 5s clip and an Android still + 5s clip into one folder with one manifest:
