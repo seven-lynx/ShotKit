@@ -115,9 +115,9 @@ for (const [name, job, pattern] of badJobs) {
   });
 }
 
-test('failure shape: a valid job whose backend is absent exits 1 with the documented error and an empty artifact list', () => {
+test('failure shape: a valid job whose target cannot be reached exits 1 with the documented error and an empty artifact list', () => {
   const dir = tmp();
-  const job = { target: 'web', mode: 'screenshot', url: 'https://this-host-refuses.example.invalid/' };
+  const job = { target: 'web', mode: 'screenshot', url: 'http://127.0.0.1:9/' };
   const res = runCli(['run', '--job', writeJob(dir, job), '--out', path.join(dir, 'out'), '--json']);
   assert.equal(res.status, 1);
   const out = jsonOut(res);

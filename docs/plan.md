@@ -58,10 +58,10 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 | req-2 | `test/cli-web.test.js` web record length and mime | Windows host | test log, video, manifest.json |
 | req-3 | `test/cli-android.test.js` android screenshot and serial | Windows host plus Android device | test log, PNG, manifest.json |
 | req-4 | `test/cli-android.test.js` android record length and mime | Windows host plus Android device | test log, video, manifest.json |
-| req-5 | `test/cli.test.js` failure manifest and exit codes | local | test log |
-| req-6 | `test/cli.test.js` stdout is one JSON object | local | test log |
+| req-5 | `test/cli.test.js`, `test/cli-web.test.js`, `test/cli-android.test.js`, `test/cli-bundle.test.js` failure shapes and exit codes | local | test log |
+| req-6 | `test/cli-bundle.test.js` stdout is one JSON object | local | test log |
 | req-7 | `test/cli-web.test.js` storageState capture and redaction | local | test log |
-| req-8 | `scripts/verify-bundle.ps1` clean PATH bundle check | clean Windows VM or temp host | command log, PNG, manifest.json |
+| req-8 | `test/cli-bundle.test.js` clean-PATH captures and `scripts/verify-bundle.ps1` | clean Windows host or this checkout with PATH stripped | command log, PNG, manifest.json |
 
 ## First slice
 A Windows-hosted `shotkit run` that uses bundled Playwright Chromium and bundled adb to capture one web page screenshot and 5s video plus one Android screenshot and 5s video into one output folder with one JSON manifest, including the clean-PATH and failure paths.

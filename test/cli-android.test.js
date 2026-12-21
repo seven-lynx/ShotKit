@@ -64,7 +64,13 @@ async function capture(job) {
 }
 
 bundledAdb();
-const SERIAL = process.env.SHOTKIT_TEST_SERIAL ?? connectedSerial();
+// This host's USB link drops the device briefly now and then; retry the
+// presence probe before treating "no device" as a precondition failure.
+let SERIAL;
+for (let attempt = 0; attempt < 4 && !SERIAL; attempt += 1) {
+  SERIAL = process.env.SHOTKIT_TEST_SERIAL ?? connectedSerial();
+  if (!SERIAL) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+}
 assert.ok(SERIAL, `a device must be attached for the android checks (adb devices: none in state "device")`);
 
 test('req-3: android screenshot writes PNG + manifest with the serial within 20s', async () => {

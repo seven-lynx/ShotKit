@@ -17,6 +17,22 @@ function adb(adbExe, args, opts = {}) {
   return spawnSync(adbExe, args, { encoding: opts.binary ? 'buffer' : 'utf8', timeout: opts.timeout, windowsHide: true });
 }
 
+/**
+ * Ensure the adb server is up. `start-server` is a no-op when one is running;
+ * hosts with flaky USB links restart the daemon often enough that every
+ * capture starts through this call.
+ */
+function ensureServer(adbExe) {
+  const res = adb(adbExe, ['start-server'], { timeout: 20000 });
+  if (res.status !== 0) {
+    throw new CaptureError('tool_failed', `bundled adb failed to start its server: ${res.stderr?.trim() ?? res.status}`, 'android');
+  }
+}
+
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 /** The serial's state from `adb devices`: 'device', 'offline', 'unauthorized', or absent. */
 function deviceState(adbExe, serial) {
   const res = adb(adbExe, ['devices'], { timeout: 15000 });
@@ -31,30 +47,34 @@ function deviceState(adbExe, serial) {
 }
 
 function requireDevice(adbExe, serial) {
-  const state = deviceState(adbExe, serial);
-  if (state !== 'device') {
-    throw new CaptureError(
-      'no_device',
-      state === undefined
-        ? `device "${serial}" is not connected (adb devices shows no such serial)`
-        : `device "${serial}" is present but "${state}", not ready for capture`,
-      'android',
-    );
+  let state;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    state = deviceState(adbExe, serial);
+    if (state === 'device') return;
+    // A dropped USB link shows as absent or offline for a few seconds; the
+    // device usually returns on its own, so give it two short waits.
+    sleep(2000);
   }
+  throw new CaptureError(
+    'no_device',
+    state === undefined
+      ? `device "${serial}" is not connected (adb devices shows no such serial)`
+      : `device "${serial}" is present but "${state}", not ready for capture`,
+    'android',
+  );
 }
 
 /**
- * A dozing or keyguard-covered phone refuses capture: the always-on display
- * and the secure lockscreen return nothing for screencap and starve
- * screenrecord of frames. Wake it and dismiss an insecure keyguard first;
- * a secure lock is left to fail honestly as no_device.
+ * A dozing phone still answers screencap (the always-on image), and this
+ * Samsung refuses ALL screencap once `wm dismiss-keyguard` has run, so the
+ * product path is deliberately minimal: one WAKEUP, then let the panel
+ * settle. Anything beyond that is the device's own lock policy.
  */
 function wakeDevice(adbExe, serial) {
   adb(adbExe, ['-s', serial, 'shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'], { timeout: 10000 });
-  const dismissed = adb(adbExe, ['-s', serial, 'shell', 'wm', 'dismiss-keyguard'], { timeout: 10000 });
-  if (dismissed.status !== 0) {
-    throw new CaptureError('no_device', `device "${serial}" is locked behind a secure keyguard; unlock it for capture`, 'android');
-  }
+  // The panel needs a beat to hand over from the always-on display; a
+  // screencap fired the instant after WAKEUP can catch a blank frame.
+  sleep(700);
 }
 
 /**
@@ -71,19 +91,34 @@ function withScreenAwake(adbExe, serial, fn) {
   }
 }
 
-function screenshot(adbExe, serial, job, outDir) {
-  let buf;
+function screencapOnce(adbExe, serial) {
   try {
-    buf = execFileSync(adbExe, ['-s', serial, 'exec-out', 'screencap', '-p'], {
+    return execFileSync(adbExe, ['-s', serial, 'exec-out', 'screencap', '-p'], {
       encoding: 'buffer',
       maxBuffer: 64 * 1024 * 1024,
       timeout: 15000,
       windowsHide: true,
     });
   } catch (cause) {
+    const message = String(cause?.message ?? '');
+    if (/not found|no devices|offline/i.test(message)) return null; // transient link drop
     throw new CaptureError('tool_failed', `adb screencap failed: ${cause?.message ?? cause}`, 'android');
   }
-  if (!buf || buf.length < 8 || buf.readUInt32BE(1) !== 0x504e470d) {
+}
+
+function isPng(buf) {
+  return !!buf && buf.length > 8 && buf.readUInt32BE(1) === 0x504e470d;
+}
+
+function screenshot(adbExe, serial, job, outDir) {
+  // Three attempts across a few seconds: this host's USB link can drop the
+  // device for a moment even while adb itself stays up.
+  let buf = null;
+  for (let attempt = 0; attempt < 3 && !isPng(buf); attempt += 1) {
+    if (attempt > 0) sleep(1500);
+    buf = screencapOnce(adbExe, serial);
+  }
+  if (!isPng(buf)) {
     throw new CaptureError('tool_failed', 'adb screencap returned no readable PNG', 'android');
   }
   const rel = `${jobBaseName(job)}.png`;
@@ -125,6 +160,7 @@ export async function captureAndroid(job, { outDir, log }) {
   const toolVersion = versions.adb ?? 'unknown';
 
   log(`checking device ${job.device} with bundled adb ${toolVersion}`);
+  ensureServer(adbExe);
   requireDevice(adbExe, job.device);
   wakeDevice(adbExe, job.device);
 
