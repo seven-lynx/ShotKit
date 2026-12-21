@@ -1,8 +1,8 @@
 {
-  "name": "stillreel",
+  "name": "shotkit",
   "version": "0.0.0",
   "private": true,
-  "description": "Stillreel",
+  "description": "ShotKit - cross-platform screenshot and recording CLI for agents and CI",
   "type": "module",
   "scripts": {
     "test": "node --test"

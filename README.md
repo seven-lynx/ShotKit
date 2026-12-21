@@ -1,4 +1,4 @@
-# Stillreel
+# ShotKit
 
 User: a solo developer building apps and writing technical articles, plus an agent acting for them. Problem: I need screenshots and short recordings of web pages, Android apps, and windows for articles and project docs. Doing each capture by hand through Playwright, adb, and native tools means remembering flags, finding binaries, and cleaning up files. I want one command an agent can call and trus
 

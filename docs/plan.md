@@ -1,4 +1,4 @@
-# Stillreel
+# ShotKit
 
 User: a solo developer building apps and writing technical articles, plus an agent acting for them.
 Problem: I need screenshots and short recordings of web pages, Android apps, and windows for articles and project docs. Doing each capture by hand through Playwright, adb, and native tools means remembering flags, finding binaries, and cleaning up files. I want one command an agent can call and trust.
@@ -21,7 +21,7 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 - Deletion: deleting the output directory removes every artifact; there is no central database.
 
 ## Interfaces
-### `stillreel run --job <job.json> --out <dir> [--json]`
+### `shotkit run --job <job.json> --out <dir> [--json]`
 - req-1: When a valid web screenshot job includes `url`, the system MUST write a PNG and `manifest.json` in `<out>` within 30 seconds, with sha256, dimensions, target, and tool versions in the manifest.
 - req-2: When a valid web record job includes `url` and `durationMs` at most 15000, the system MUST write a playable video and `manifest.json` within 45 seconds, with mime and durationMs within 2 seconds of the requested duration.
 - req-3: When a valid Android screenshot job names a connected device, the system MUST write a PNG and `manifest.json` using bundled adb within 20 seconds, with the device serial in the manifest.
@@ -59,7 +59,7 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 | req-8 | `scripts/verify-bundle.ps1` clean PATH bundle check | clean Windows VM or temp host | command log, PNG, manifest.json |
 
 ## First slice
-A Windows-hosted `stillreel run` that uses bundled Playwright Chromium and bundled adb to capture one web page screenshot and 5s video plus one Android screenshot and 5s video into one output folder with one JSON manifest, including the clean-PATH and failure paths.
+A Windows-hosted `shotkit run` that uses bundled Playwright Chromium and bundled adb to capture one web page screenshot and 5s video plus one Android screenshot and 5s video into one output folder with one JSON manifest, including the clean-PATH and failure paths.
 
 ## Roadmap
 ### Phase 1: Walking skeleton
