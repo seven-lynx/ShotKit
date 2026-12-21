@@ -56,9 +56,29 @@ The manifest (`out\capture\manifest.json`) lists every artifact with `path`, `mi
 
 with `code` one of `target_unreachable`, `no_device`, `tool_failed` (`usage` for exit-2 inputs). See [schema/](schema/) for the full interface and [docs/adr/0001-local-cli-and-bundled-toolchains.md](docs/adr/0001-local-cli-and-bundled-toolchains.md) for why the tools are bundled.
 
+## Install and requirements
+
+Requires Node.js 22 or newer. There are two supported install paths:
+
+- **Release archive (Windows):** download `shotkit-<version>-windows.zip` and
+  `SHA256SUMS.txt`, verify the checksum, and extract the folder. The archive ships
+  Playwright Chromium, ffmpeg, and adb, so no `npm install`, no `npm run bundle`,
+  no Android SDK, and no global Playwright or adb are needed. Run it as
+  `node shotkit-<version>\src\cli.js run --job <job.json> --out <dir> --json`.
+- **Source checkout:** `npm install` then `npm run bundle`, which installs the
+  pinned Chromium and either copies the pinned adb from `ANDROID_HOME` or the
+  default SDK location or downloads the pinned platform-tools zip and verifies
+  its SHA-256. Then run `node src\cli.js`.
+
+The Android live tests need an attached device or emulator; Linux uses the
+session's helpers and its helper suite runs on any host. See
+[docs/releases/1.0.0.md](docs/releases/1.0.0.md) for archive install steps and
+[docs/operations.md](docs/operations.md) for data ownership, backup, upgrade,
+and rollback guidance.
+
 ## Bundled toolchains
 
-`npm run bundle` prepares `vendor/` from the versions pinned in the repository (see `scripts/bundle.mjs`): Playwright Chromium and its ffmpeg build (pinned via `playwright-core`) into `vendor/browsers`, and the pinned platform-tools `adb` build into `vendor/platform-tools` (from `ANDROID_HOME` when set, otherwise the default SDK location). Release archives ship `vendor/` intact; `scripts/verify-bundle.ps1 -DeviceSerial <serial>` re-checks the clean-host promise (req-8) with PATH stripped to the system directories:
+`npm run bundle` prepares `vendor/` from the versions pinned in the repository (see `scripts/bundle.mjs`): Playwright Chromium and its ffmpeg build (pinned via `playwright-core`) into `vendor/browsers`, and the pinned platform-tools `adb` build into `vendor/platform-tools` (from `ANDROID_HOME` when it carries the pinned build, otherwise the pinned platform-tools zip is downloaded and verified). Release archives ship `vendor/` intact; `scripts/verify-bundle.ps1 -DeviceSerial <serial>` re-checks the clean-host promise (req-8) with PATH stripped to the system directories:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-bundle.ps1 -DeviceSerial <serial>
@@ -113,7 +133,54 @@ Current version: **1.0.0** (2026-12-21). User-facing notes are in
 [docs/releases/1.0.0.md](docs/releases/1.0.0.md) and the history is in
 [CHANGELOG.md](CHANGELOG.md). Windows release archives ship the bundled toolchains,
 third-party notices, and SHA-256 checksums; 1.0.0 archives are unsigned, so verify
-the checksum before use.
+the checksum before use. Operational guidance is in
+[docs/operations.md](docs/operations.md).
+
+## Privacy and telemetry
+
+ShotKit has **no telemetry**, no analytics, no crash uploader, no accounts, and no
+hosted service. It does not send your job documents, manifests, output files, or
+usage data anywhere.
+
+- The only network connections during a capture are to the target URL you name in
+  a web job. Desktop and Android captures stay local.
+- `npm install` and `npm run bundle` download the pinned dependencies and tools
+  from npm and from Google's platform-tools download endpoint when no SDK is
+  present; the CI action downloads a release archive from GitHub unless you pass
+  `archive-url`.
+- Artifacts and `manifest.json` are written only to the output directory you own,
+  and `storageState` files are applied to the browser but never copied into the
+  output directory or echoed in the manifest or stdout.
+- To remove all ShotKit files, delete the output directories you created and the
+  install or checkout folder; there is no central database or hidden state to
+  clean up.
+
+## Troubleshooting
+
+- **`tool_failed` with a missing bundle message:** run `npm run bundle` in the
+  source checkout, or use the release archive which already carries `vendor/`.
+  Confirm `vendor/versions.json` exists.
+- **`no_device`:** the serial is absent, offline, or unauthorized. Check
+  `vendor\platform-tools\adb.exe devices`, authorize the USB debugging prompt, or
+  pass the serial shown in state `device`.
+- **`target_unreachable`:** check the web URL; for desktop jobs confirm the window
+  title substring is visible or the 1-based `display` index exists. Linux jobs also
+  fail this way when a required session helper is missing.
+- **Exit code 2 with a usage error:** check the job file against `schema/` and the
+  flag names. With `--json`, usage errors are still one JSON object on stdout.
+- **Clean-host failures:** PATH must allow `node.exe`; no global Playwright or adb
+  is used because the bundled tools under `vendor/` are launched directly.
+- **A capture is slow or times out:** request a shorter `durationMs` (maximum
+  15000) and keep one job per manifest small; stderr carries the progress log.
+- **Manifest or checksum questions:** `manifest.json` lists each artifact's
+  `sha256`; compare it with a file hash to verify a copy. See
+  [docs/operations.md](docs/operations.md) for backup and restore steps.
+
+## Support
+
+ShotKit is community-supported with no paid support or SLA. Open an issue at
+https://github.com/seven-lynx/shotkit/issues following [SUPPORT.md](SUPPORT.md),
+and report security problems privately through [SECURITY.md](SECURITY.md).
 
 ## Development
 
