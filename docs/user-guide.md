@@ -131,7 +131,7 @@ A failure looks like (README.md:45-49):
 - Manifest: `schemaVersion`, `job` (single) or `jobs` (multi), `ok`, `artifacts`,
   `warnings`, `error`, `tools` (src/manifest.js:9-45).
 - Recipe: a named preset that builds a job document; presets are `article`,
-  `app-demo`, `ci-smoke` (src/recipes.js:10-79).
+  `app-demo`, `ci-smoke` (src/recipes.js:9-91).
 - vendor bundle: the self-contained toolchain (`vendor/browsers` for Chromium and
   ffmpeg, `vendor/platform-tools` for adb) plus `vendor/versions.json`
   (src/bundle.js:1-20).
@@ -174,12 +174,12 @@ Source: src/cli.js:30-53.
 Source: src/cli.js:58-87.
 
 - Positional `<name>`: required, one of `article`, `app-demo`, `ci-smoke`
-  (src/recipes.js:34 `RECIPE_NAMES`). Unknown name -> exit 2.
-- `--url <url>`: required; must match `^https?://` (src/recipes.js:8, 50-52).
-- `--device <serial>`: optional; only `app-demo` accepts it (src/recipes.js:56-58).
+  (src/recipes.js:93 `RECIPE_NAMES`). Unknown name -> exit 2.
+- `--url <url>`: required; must match `^https?://` (src/recipes.js:7, 113-115).
+- `--device <serial>`: optional; only `app-demo` accepts it (src/recipes.js:116-118).
 - `--duration <ms>`: optional; only `app-demo` and `ci-smoke` accept it; must be a
   positive integer string, validated to 100..15000 (src/cli.js:68-73,
-  src/recipes.js:66-73).
+  src/recipes.js:119-121, 125-133).
 - `--json` is accepted by the parser, but `recipe` output is already one JSON document
   to stdout (src/cli.js:192-193).
 
@@ -204,7 +204,7 @@ Exit codes (src/cli.js:4-8, 201, 209, 225):
 
 Error `code` values: `target_unreachable`, `no_device`, `tool_failed` for exit 1
 (src/errors.js:18). `usage` appears only in the `--json` usage-failure object on
-exit 2 (src/manifest.js:48-56) and in the manifest schema enum
+exit 2 (src/manifest.js:36-44) and in the manifest schema enum
 (schema/manifest.schema.json error.code). Verified usage output:
 
 ```
@@ -281,7 +281,7 @@ EXIT=0
 
 ## 8. Typical workflows and recipes
 
-Presets (src/recipes.js:10-79; outputs verified by running them):
+Presets (src/recipes.js:9-91; outputs verified by running them):
 
 - `article`: full-page desktop still (1280x800, `fullPage:true`) + mobile still
   (390x844) of one page. Takes no `--device`/`--duration`.
@@ -353,7 +353,7 @@ Exit-2 (usage) messages -> cause -> fix (all quote the same USAGE_TEXT):
 - `record job.durationMs must be an integer between 100 and 15000`
   (src/jobdoc.js:104-105).
 - `unknown recipe "..."`: pick one of `article, app-demo, ci-smoke`
-  (src/recipes.js:47-49; verified `EXIT=2`).
+  (src/recipes.js:109-111; verified `EXIT=2`).
 - `--duration must be a positive integer in milliseconds` (src/cli.js:70-72; verified).
 
 Where evidence lives: the exit code, stdout/stderr, and the written `manifest.json`.
@@ -416,13 +416,13 @@ only the one JSON object (src/cli.js:108, 196-200). There is no separate log fil
 | recipe syntax + flags | src/cli.js:58-87 |
 | Exit codes 0/1/2 | src/cli.js:4-8 (comment), :201 (`ok?0:1`), :209 (`return 2`) |
 | Error codes target_unreachable/no_device/tool_failed | src/errors.js:18 |
-| usage error object on exit 2 | src/manifest.js:48-56; quoted `node src\cli.js run --json` output |
+| usage error object on exit 2 | src/manifest.js:36-44; quoted `node src\cli.js run --json` output |
 | durationMs bounds 100..15000 | src/jobdoc.js:5-6 |
 | web viewport default 1280x720 | src/backends/web.js:13 |
 | web nav timeout 20000 ms | src/backends/web.js:14 |
 | desktop record fps 8 | src/backends/windows.js:22; src/backends/linux.js:16 |
 | android screenrecord cap 15 s | src/backends/android.js:13, 130 |
-| recipe defaults (5000/3000 ms) | src/recipes.js:31, 65 |
+| recipe defaults (5000/3000 ms) | src/recipes.js:38, 70 |
 | ci-smoke recipe output | quoted `node src\cli.js recipe ci-smoke ...` |
 | article recipe output (fullPage, 390x844) | quoted `node src\cli.js recipe article ...` |
 | app-demo recipe adds android with --device | quoted `node src\cli.js recipe app-demo --device ABC123 ...` |
