@@ -1,17 +1,42 @@
 # ShotKit
 
-User: a solo developer building apps and writing technical articles, plus an agent acting for them. Problem: I need screenshots and short recordings of web pages, Android apps, and windows for articles and project docs. Doing each capture by hand through Playwright, adb, and native tools means remembering flags, finding binaries, and cleaning up files. I want one command an agent can call and trus
+[![progress](docs/badges/progress.svg)](docs/plan.md)
 
-The plan is `docs/plan.md`. The record is `node rundown.mjs brief`, and every verb reads
-the show in `.rundown/`, which is local to this clone and never committed.
+ShotKit is a local-first screenshot and short-recording CLI for people, agents, and CI. It aims to capture web pages, Android devices, and later Windows and Linux desktop windows through one non-interactive job contract and return one JSON manifest.
 
-## Badges
+> Status: early development. This repository currently holds the plan, scaffolding, and first tests; the capture implementation is landing through the walking-skeleton segment described in [docs/plan.md](docs/plan.md).
 
-![progress](docs/badges/progress.svg)
+## Why ShotKit
 
-`docs/platforms.json` is the entry; `docs/badges/` is rendered from it and never edited by hand.
+Capturing product screenshots and demo clips usually means remembering several tools, flags, and device steps across Playwright, adb, and native capture utilities. ShotKit bundles the tools it needs and makes failures explicit, so an agent can run one command and trust the resulting files.
 
+## Target first slice
+
+- Windows host
+- Bundled Playwright Chromium for web screenshots and short recordings
+- Bundled adb for Android screenshots and short recordings
+- One output folder with one `manifest.json`
+- Optional Playwright `storageState` support without leaking the state file
+
+## Planned CLI
+
+```powershell
+shotkit run --job job.json --out out\capture --json
 ```
-node scripts/badges.mjs          # write every image the entry asks for
-node scripts/badges.mjs --check  # exit 1 when one is stale, missing or orphaned
+
+`docs/plan.md` is the plan for the first slice, data and interface contract, risks, and roadmap. [docs/adr/0001-local-cli-and-bundled-toolchains.md](docs/adr/0001-local-cli-and-bundled-toolchains.md) records the CLI and bundled-toolchain decision.
+
+## Development
+
+Requires Node.js 22 or newer.
+
+```powershell
+npm test
+node rundown.mjs brief
 ```
+
+The generated `rundown.mjs`, `.cmd`, and `.ps1` wrappers call the local rundown tool; `.rundown/` is clone-local and never committed. Update the plan with `docs/plan.md` before changing the contract.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
