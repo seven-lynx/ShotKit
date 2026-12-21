@@ -107,6 +107,14 @@ One command captures a public page still + 5s clip and an Android still + 5s cli
 node src\cli.js run --job examples\demo.jobs.json --out demo --json
 ```
 
+## Release
+
+Current version: **1.0.0** (2026-12-21). User-facing notes are in
+[docs/releases/1.0.0.md](docs/releases/1.0.0.md) and the history is in
+[CHANGELOG.md](CHANGELOG.md). Windows release archives ship the bundled toolchains,
+third-party notices, and SHA-256 checksums; 1.0.0 archives are unsigned, so verify
+the checksum before use.
+
 ## Development
 
 Requires Node.js 22 or newer.
