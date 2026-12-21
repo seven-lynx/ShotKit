@@ -64,16 +64,23 @@ async function capture(job) {
 }
 
 bundledAdb();
+const SKIP_DEVICE = process.env.SHOTKIT_SKIP_DEVICE_TESTS === '1';
 // This host's USB link drops the device briefly now and then; retry the
 // presence probe before treating "no device" as a precondition failure.
 let SERIAL;
-for (let attempt = 0; attempt < 4 && !SERIAL; attempt += 1) {
+for (let attempt = 0; attempt < 4 && !SERIAL && !SKIP_DEVICE; attempt += 1) {
   SERIAL = process.env.SHOTKIT_TEST_SERIAL ?? connectedSerial();
   if (!SERIAL) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
 }
-assert.ok(SERIAL, `a device must be attached for the android checks (adb devices: none in state "device")`);
+if (!SKIP_DEVICE) {
+  assert.ok(SERIAL, `a device must be attached for the android checks (adb devices: none in state "device")`);
+}
 
-test('req-3: android screenshot writes PNG + manifest with the serial within 20s', async () => {
+test('req-3: android screenshot writes PNG + manifest with the serial within 20s', async (t) => {
+  if (!SERIAL) {
+    t.skip('SHOTKIT_SKIP_DEVICE_TESTS=1 and no Android device is attached');
+    return;
+  }
   const res = await capture({ id: 'phone', target: 'android', mode: 'screenshot', device: SERIAL });
   assert.equal(res.code, 0, `cli exit 0 (stderr: ${res.stderr})`);
   assert.ok(res.elapsed < 20000, `elapsed ${res.elapsed}ms under the 20s budget`);
@@ -93,7 +100,11 @@ test('req-3: android screenshot writes PNG + manifest with the serial within 20s
   assert.deepEqual(readdirSync(res.outDir).sort(), ['manifest.json', 'phone.png']);
 });
 
-test('req-4: android record writes playable MP4 within 2s of the requested duration under 35s', async () => {
+test('req-4: android record writes playable MP4 within 2s of the requested duration under 35s', async (t) => {
+  if (!SERIAL) {
+    t.skip('SHOTKIT_SKIP_DEVICE_TESTS=1 and no Android device is attached');
+    return;
+  }
   const res = await capture({ id: 'clip', target: 'android', mode: 'record', device: SERIAL, durationMs: 3000 });
   assert.equal(res.code, 0, `cli exit 0 (stderr: ${res.stderr})`);
   assert.ok(res.elapsed < 35000, `elapsed ${res.elapsed}ms under the 35s budget`);

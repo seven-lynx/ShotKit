@@ -71,10 +71,14 @@ test('the committed demo document is a valid multi-job contract', () => {
   });
 });
 
-test('one manifest covers a web still and an android still from a multi-job document', async () => {
+test('one manifest covers a web still and an android still from a multi-job document', async (t) => {
   const server = await startFixtureServer();
   try {
     const serial = connectedSerial();
+    if (!serial && process.env.SHOTKIT_SKIP_DEVICE_TESTS === '1') {
+      t.skip('SHOTKIT_SKIP_DEVICE_TESTS=1 and no Android device is attached');
+      return;
+    }
     assert.ok(serial, 'an android device must be attached for the demo contract check');
     const dir = tmp();
     const doc = {
