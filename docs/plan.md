@@ -22,6 +22,11 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 
 ## Interfaces
 ### `shotkit run --job <job.json> --out <dir> [--json]`
+- Frozen contract: `schema/job.schema.json` (the job file) and
+  `schema/manifest.schema.json` (`manifest.json` and the `--json` stdout object),
+  both `schemaVersion` 1. The job file holds exactly one CaptureJob.
+- Output streams: logs and progress always go to stderr; stdout is the one JSON
+  object when `--json` is passed, otherwise a one-line human summary.
 - req-1: When a valid web screenshot job includes `url`, the system MUST write a PNG and `manifest.json` in `<out>` within 30 seconds, with sha256, dimensions, target, and tool versions in the manifest.
 - req-2: When a valid web record job includes `url` and `durationMs` at most 15000, the system MUST write a playable video and `manifest.json` within 45 seconds, with mime and durationMs within 2 seconds of the requested duration.
 - req-3: When a valid Android screenshot job names a connected device, the system MUST write a PNG and `manifest.json` using bundled adb within 20 seconds, with the device serial in the manifest.

@@ -4,8 +4,11 @@
   "private": true,
   "description": "ShotKit - cross-platform screenshot and recording CLI for agents and CI",
   "type": "module",
+  "bin": {
+    "shotkit": "src/cli.js"
+  },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test --test-concurrency=1"
   },
   "engines": {
     "node": ">=22"

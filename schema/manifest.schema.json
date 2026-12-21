@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/seven-lynx/shotkit/schema/manifest.schema.json",
+  "title": "ShotKit manifest (schemaVersion 1)",
+  "type": "object",
+  "required": ["schemaVersion", "ok", "artifacts", "warnings", "error", "tools"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "job": {
+      "type": "object",
+      "description": "Echo of the accepted job. A storageState path is replaced by the boolean true; its contents are never recorded."
+    },
+    "ok": { "type": "boolean" },
+    "artifacts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/artifact" }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "error": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": { "enum": ["target_unreachable", "no_device", "tool_failed", "usage"] },
+            "message": { "type": "string" },
+            "target": { "enum": ["web", "android"] }
+          }
+        }
+      ]
+    },
+    "tools": {
+      "type": "object",
+      "description": "Pinned bundled tool versions, e.g. playwright-core, chromium, adb."
+    }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "required": ["path", "kind", "mime", "bytes", "sha256", "target", "createdAt", "tool", "toolVersion"],
+      "properties": {
+        "path": { "type": "string", "description": "Relative to the output directory." },
+        "kind": { "enum": ["image", "video"] },
+        "mime": { "enum": ["image/png", "video/webm", "video/mp4"] },
+        "bytes": { "type": "integer", "minimum": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "durationMs": { "type": "integer", "minimum": 1 },
+        "target": { "enum": ["web", "android"] },
+        "jobId": { "type": "string" },
+        "createdAt": { "type": "string", "description": "ISO-8601 UTC." },
+        "tool": { "type": "string" },
+        "toolVersion": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "image" } } },
+          "then": { "required": ["width", "height"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "video" } } },
+          "then": { "required": ["durationMs"] }
+        }
+      ]
+    }
+  }
+}

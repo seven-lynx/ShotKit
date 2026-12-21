@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/seven-lynx/shotkit/schema/job.schema.json",
+  "title": "ShotKit CaptureJob (schemaVersion 1)",
+  "type": "object",
+  "required": ["target", "mode"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional label carried into the manifest."
+    },
+    "target": {
+      "enum": ["web", "android"]
+    },
+    "mode": {
+      "enum": ["screenshot", "record"]
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^https?://",
+      "description": "Required for target=web."
+    },
+    "durationMs": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 15000,
+      "description": "Required for mode=record."
+    },
+    "viewport": {
+      "type": "object",
+      "required": ["width", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 }
+      },
+      "description": "Optional, target=web only. Default 1280x720."
+    },
+    "fullPage": {
+      "type": "boolean",
+      "description": "Optional, target=web only. Default false."
+    },
+    "storageState": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional Playwright storage-state file path, target=web only. Never copied into the output directory and never echoed in the manifest."
+    },
+    "device": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Required for target=android: adb device serial."
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "target": { "const": "web" } } },
+      "then": { "required": ["url"] }
+    },
+    {
+      "if": { "properties": { "target": { "const": "android" } } },
+      "then": { "required": ["device"] }
+    },
+    {
+      "if": { "properties": { "target": { "const": "android" } } },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["url"] },
+            { "required": ["viewport"] },
+            { "required": ["fullPage"] },
+            { "required": ["storageState"] }
+          ]
+        }
+      }
+    },
+    {
+      "if": { "properties": { "mode": { "const": "record" } } },
+      "then": { "required": ["durationMs"] }
+    }
+  ]
+}
