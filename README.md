@@ -64,6 +64,26 @@ with `code` one of `target_unreachable`, `no_device`, `tool_failed` (`usage` for
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-bundle.ps1 -DeviceSerial <serial>
 ```
 
+## MCP wrapper and agent skill
+
+`src\cli.js` is the only implementation. `src\mcp-server.js` (`npm run mcp`, or the `shotkit-mcp` bin) is a dependency-free MCP stdio server over the same CLI and manifest, exposing three tools:
+
+- `shotkit_run` - runs a job object or `jobFile` into `out` through `shotkit run --json` and returns the manifest.
+- `shotkit_recipe` - builds an `article`, `app-demo`, or `ci-smoke` preset job document.
+- `shotkit_manifest` - reads and summarizes an existing output directory's `manifest.json`.
+
+Point an MCP client at it with the absolute path to `src/mcp-server.js`:
+
+```json
+{
+  "mcpServers": {
+    "shotkit": { "command": "node", "args": ["C:\\path\\to\\shotkit\\src\\mcp-server.js"] }
+  }
+}
+```
+
+The agent skill that explains when and how to call the CLI or MCP tools ships at `skills/shotkit/SKILL.md`.
+
 ## Demo
 
 One command captures a public page still + 5s clip and an Android still + 5s clip into one folder with one manifest:
