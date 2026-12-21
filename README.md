@@ -35,6 +35,19 @@ Or a document of jobs that share one output directory and one manifest (`example
 
 Linux helpers use the session's tools, not a bundled binary: X11 drives xrandr or xdpyinfo, xdotool and xwininfo, ImageMagick `import` or `scrot`, and ffmpeg x11grab; Wayland drives wlr-randr or swaymsg for outputs, swaymsg or hyprctl for window geometry, `grim` (with a `gnome-screenshot` fallback for a full-screen still), and `wf-recorder` with `timeout` for clips. A missing session, a window title that matches nothing, a display index out of range, or a missing helper fails with the documented error object.
 
+## Recipes
+
+`shotkit recipe <name> --url <url>` prints a ready-to-run job document to stdout; write it to a file and pass it to `run`. Presets cover the common cases without hand-writing JSON:
+
+- `article` - article screenshots: a full-page desktop still (1280x800) and a mobile still (390x844) of one page.
+- `app-demo` - app demo: a web still and 5s clip, plus an Android still and clip when `--device <serial>` is given (`--duration <ms>` changes the clip length).
+- `ci-smoke` - CI smoke evidence: a web still and a short 3s clip (`--duration <ms>` changes it).
+
+```powershell
+node src\cli.js recipe ci-smoke --url https://example.com/ --duration 3000 > ci.jobs.json
+node src\cli.js run --job ci.jobs.json --out out\ci --json
+```
+
 The manifest (`out\capture\manifest.json`) lists every artifact with `path`, `mime`, `bytes`, `sha256`, probed `width`/`height`, probed `durationMs` for videos, the target, and the pinned tool versions that produced it. Failures look like:
 
 ```json
