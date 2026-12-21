@@ -54,7 +54,7 @@ The manifest (`out\capture\manifest.json`) lists every artifact with `path`, `mi
 { "ok": false, "artifacts": [], "error": { "code": "target_unreachable", "message": "...", "target": "web" } }
 ```
 
-with `code` one of `target_unreachable`, `no_device`, `tool_failed` (`usage` for exit-2 inputs). See [docs/plan.md](docs/plan.md) for the full interface and [docs/adr/0001-local-cli-and-bundled-toolchains.md](docs/adr/0001-local-cli-and-bundled-toolchains.md) for why the tools are bundled.
+with `code` one of `target_unreachable`, `no_device`, `tool_failed` (`usage` for exit-2 inputs). See [docs/plan.md](docs/plan.md) for the full interface and [docs/adr/0001-local-cli-and-bundled-toolchains.md](docs/adr/0001-local-cli-and-bundled-toolchains.md) for why the tools are bundled, and [docs/user-guide.md](docs/user-guide.md) for the human user guide.
 
 ## Bundled toolchains
 
