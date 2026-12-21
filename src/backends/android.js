@@ -154,6 +154,23 @@ function record(adbExe, serial, job, outDir, log) {
   return `${jobBaseName(job)}.mp4`;
 }
 
+/** Why a record artifact cannot be accepted, or '' when its duration is readable. */
+export function recordDurationError(artifact) {
+  if (!Number.isFinite(artifact?.durationMs) || artifact.durationMs <= 0) {
+    return 'device recording has no readable duration (screenrecord produced a zero-length file)';
+  }
+  return '';
+}
+
+/** A warning when a readable duration differs from the requested one by over 2s. */
+export function recordDurationWarning(artifact, requestedMs) {
+  if (!Number.isFinite(artifact?.durationMs)) return '';
+  if (Math.abs(artifact.durationMs - requestedMs) > 2000) {
+    return `device recorded ${artifact.durationMs}ms against a requested ${requestedMs}ms; the screen barely changed during the job`;
+  }
+  return '';
+}
+
 export async function captureAndroid(job, { outDir, log }) {
   const adbExe = adbExecutable();
   const versions = toolVersions();
@@ -179,10 +196,11 @@ export async function captureAndroid(job, { outDir, log }) {
     tool: 'adb',
     toolVersion,
   });
-  if (job.mode === 'record' && Math.abs(artifact.durationMs - job.durationMs) > 2000) {
-    warnings.push(
-      `device recorded ${artifact.durationMs}ms against a requested ${job.durationMs}ms; the screen barely changed during the job`,
-    );
+  if (job.mode === 'record') {
+    const durationError = recordDurationError(artifact);
+    if (durationError !== '') throw new CaptureError('tool_failed', durationError, 'android');
+    const warning = recordDurationWarning(artifact, job.durationMs);
+    if (warning !== '') warnings.push(warning);
   }
 
   return {

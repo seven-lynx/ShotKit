@@ -95,6 +95,8 @@ function extract(archive, dest) {
   }
   if (ext === '.zip') {
     if (process.platform === 'win32') {
+      const tar = spawnSync('tar', ['-xf', archive, '-C', dest], { encoding: 'utf8' });
+      if (tar.status === 0) return;
       const quote = (value) => `'${String(value).replace(/'/g, "''")}'`;
       run('powershell.exe', [
         '-NoProfile',

@@ -1,7 +1,7 @@
 // A small dependency-free zip reader/writer for the release archive.
 // Only what ShotKit needs: store/deflate entries, a central directory listing,
 // and single-entry readback. Fixed timestamps keep repeated builds byte-stable.
-import { closeSync, openSync, readFileSync, statSync, writeSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync, statSync, writeSync } from 'node:fs';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 const SIG_LOCAL = 0x04034b50;
@@ -124,55 +124,78 @@ export function writeZip(zipPath, entries) {
   return entries.map((entry) => String(entry.name).replace(/\\/g, '/'));
 }
 
+function readAt(fd, position, length) {
+  const buffer = Buffer.alloc(length);
+  let done = 0;
+  while (done < length) {
+    const read = readSync(fd, buffer, done, length - done, position + done);
+    if (read <= 0) break;
+    done += read;
+  }
+  return done === length ? buffer : buffer.subarray(0, done);
+}
+
 /** The central directory as `[{name, method, crc, compressedSize, size, offset}]`. */
 export function readZipEntries(zipPath) {
-  const file = readFileSync(zipPath);
-  const min = Math.max(0, file.length - 0xffff - 22);
-  let eocd = -1;
-  for (let at = file.length - 22; at >= min; at -= 1) {
-    if (file.readUInt32LE(at) === SIG_EOCD) {
-      eocd = at;
-      break;
+  const fd = openSync(zipPath, 'r');
+  try {
+    const length = statSync(zipPath).size;
+    const tailLength = Math.min(length, 0xffff + 22);
+    const tailStart = length - tailLength;
+    const tail = readAt(fd, tailStart, tailLength);
+    let eocd = -1;
+    for (let at = tail.length - 22; at >= 0; at -= 1) {
+      if (tail.readUInt32LE(at) === SIG_EOCD) {
+        eocd = at;
+        break;
+      }
     }
+    if (eocd < 0) fail(`${zipPath} has no end-of-central-directory record`);
+    const total = tail.readUInt16LE(eocd + 10);
+    const cdSize = tail.readUInt32LE(eocd + 12);
+    const cdStart = tail.readUInt32LE(eocd + 16);
+    const directory = readAt(fd, cdStart, cdSize);
+    const entries = [];
+    let at = 0;
+    for (let index = 0; index < total; index += 1) {
+      if (directory.readUInt32LE(at) !== SIG_CENTRAL) fail(`central directory entry ${index} is corrupt`);
+      const flags = directory.readUInt16LE(at + 8);
+      const method = directory.readUInt16LE(at + 10);
+      const crc = directory.readUInt32LE(at + 16);
+      const compressedSize = directory.readUInt32LE(at + 20);
+      const size = directory.readUInt32LE(at + 24);
+      const nameLength = directory.readUInt16LE(at + 28);
+      const extraLength = directory.readUInt16LE(at + 30);
+      const commentLength = directory.readUInt16LE(at + 32);
+      const offset = directory.readUInt32LE(at + 42);
+      const name = directory.subarray(at + 46, at + 46 + nameLength).toString(flags & FLAGS_UTF8 ? 'utf8' : 'latin1');
+      entries.push({ name, method, flags, crc, compressedSize, size, offset });
+      at += 46 + nameLength + extraLength + commentLength;
+    }
+    return entries;
+  } finally {
+    closeSync(fd);
   }
-  if (eocd < 0) fail(`${zipPath} has no end-of-central-directory record`);
-  const total = file.readUInt16LE(eocd + 10);
-  const start = file.readUInt32LE(eocd + 16);
-  const entries = [];
-  let at = start;
-  for (let index = 0; index < total; index += 1) {
-    if (file.readUInt32LE(at) !== SIG_CENTRAL) fail(`central directory entry ${index} is corrupt`);
-    const flags = file.readUInt16LE(at + 8);
-    const method = file.readUInt16LE(at + 10);
-    const crc = file.readUInt32LE(at + 16);
-    const compressedSize = file.readUInt32LE(at + 20);
-    const size = file.readUInt32LE(at + 24);
-    const nameLength = file.readUInt16LE(at + 28);
-    const extraLength = file.readUInt16LE(at + 30);
-    const commentLength = file.readUInt16LE(at + 32);
-    const offset = file.readUInt32LE(at + 42);
-    const name = file.subarray(at + 46, at + 46 + nameLength).toString(flags & FLAGS_UTF8 ? 'utf8' : 'latin1');
-    entries.push({ name, method, flags, crc, compressedSize, size, offset });
-    at += 46 + nameLength + extraLength + commentLength;
-  }
-  return entries;
 }
 
 /** Read and verify one entry's bytes from a zip. */
 export function readZipEntry(zipPath, name) {
-  const file = readFileSync(zipPath);
   const header = readZipEntries(zipPath).find((entry) => entry.name === name);
   if (header === undefined) fail(`no entry ${name} in ${zipPath}`);
-  const at = header.offset;
-  if (file.readUInt32LE(at) !== SIG_LOCAL) fail(`local header for ${name} is corrupt`);
-  const nameLength = file.readUInt16LE(at + 26);
-  const extraLength = file.readUInt16LE(at + 28);
-  const start = at + 30 + nameLength + extraLength;
-  const body = file.subarray(start, start + header.compressedSize);
-  const data = header.method === 8 ? inflateRawSync(body) : header.method === 0 ? Buffer.from(body) : fail(`entry ${name} uses method ${header.method}`);
-  if (data.length !== header.size) fail(`entry ${name} size mismatch`);
-  if (crc32(data) !== header.crc) fail(`entry ${name} crc mismatch`);
-  return data;
+  const fd = openSync(zipPath, 'r');
+  try {
+    const local = readAt(fd, header.offset, 30);
+    if (local.readUInt32LE(0) !== SIG_LOCAL) fail(`local header for ${name} is corrupt`);
+    const nameLength = local.readUInt16LE(26);
+    const extraLength = local.readUInt16LE(28);
+    const body = readAt(fd, header.offset + 30 + nameLength + extraLength, header.compressedSize);
+    const data = header.method === 8 ? inflateRawSync(body) : header.method === 0 ? Buffer.from(body) : fail(`entry ${name} uses method ${header.method}`);
+    if (data.length !== header.size) fail(`entry ${name} size mismatch`);
+    if (crc32(data) !== header.crc) fail(`entry ${name} crc mismatch`);
+    return data;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** All regular files under `dir` as slash paths relative to `dir`, sorted. */
