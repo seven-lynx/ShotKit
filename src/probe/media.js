@@ -31,34 +31,66 @@ function findMp4Box(buf, start, end, type) {
   return null;
 }
 
-/** MP4: mvhd carries timescale/duration; tkhd carries the display size. */
+/** MP4: mvhd carries timescale/duration; a zero there falls back to the
+ * first trak's mdhd (Samsung screenrecord writes both). tkhd last 8 bytes
+ * carry width/height as 16.16 fixed point. */
 export function mp4Meta(buf) {
-  const ftyp = buf.length >= 12 && buf.toString('latin1', 4, 8) === 'ftyp';
-  const moov = findMp4Box(buf, ftyp ? 8 : 0, buf.length, 'moov');
+  const moov = findMp4Box(buf, 0, buf.length, 'moov');
   if (!moov) return { playable: false };
   const mvhd = findMp4Box(buf, moov.start, moov.end, 'mvhd');
   if (!mvhd) return { playable: false };
-  const version = buf[mvhd.start];
-  let timescale;
-  let duration;
-  if (version === 1) {
-    timescale = buf.readUInt32BE(mvhd.start + 20);
-    duration = Number(buf.readBigUInt64BE(mvhd.start + 24));
-  } else {
-    timescale = buf.readUInt32BE(mvhd.start + 12);
-    duration = buf.readUInt32BE(mvhd.start + 16);
+  const meta = { playable: true };
+  const times = readMvhdTimes(buf, mvhd);
+  if (times && times.duration > 0) {
+    meta.durationMs = Math.round((times.duration / times.timescale) * 1000);
   }
-  const meta = { playable: true, durationMs: Math.round((duration / timescale) * 1000) };
   const trak = findMp4Box(buf, moov.start, moov.end, 'trak');
   if (trak) {
+    if (!meta.durationMs) {
+      // Sparse-encoding fallback (Samsung screenrecord): the media header of
+      // the first track carries the real sample duration.
+      const mdia = findMp4Box(buf, trak.start, trak.end, 'mdia');
+      const mdhd = mdia && findMp4Box(buf, mdia.start, mdia.end, 'mdhd');
+      if (mdhd) {
+        const t = readMdhdTimes(buf, mdhd);
+        if (t && t.duration > 0) meta.durationMs = Math.round((t.duration / t.timescale) * 1000);
+      }
+    }
     const tkhd = findMp4Box(buf, trak.start, trak.end, 'tkhd');
     if (tkhd) {
-      // width/height are the last 8 bytes of tkhd as 16.16 fixed point.
       meta.width = buf.readUInt16BE(tkhd.end - 8);
       meta.height = buf.readUInt16BE(tkhd.end - 4);
     }
   }
   return meta;
+}
+
+function readMvhdTimes(buf, mvhd) {
+  const version = buf[mvhd.start];
+  if (version === 1) {
+    return {
+      timescale: buf.readUInt32BE(mvhd.start + 20),
+      duration: Number(buf.readBigUInt64BE(mvhd.start + 24)),
+    };
+  }
+  return {
+    timescale: buf.readUInt32BE(mvhd.start + 12),
+    duration: buf.readUInt32BE(mvhd.start + 16),
+  };
+}
+
+function readMdhdTimes(buf, mdhd) {
+  const version = buf[mdhd.start];
+  if (version === 1) {
+    return {
+      timescale: buf.readUInt32BE(mdhd.start + 20),
+      duration: Number(buf.readBigUInt64BE(mdhd.start + 24)),
+    };
+  }
+  return {
+    timescale: buf.readUInt32BE(mdhd.start + 12),
+    duration: buf.readUInt32BE(mdhd.start + 16),
+  };
 }
 
 // --- EBML (WebM) ---------------------------------------------------------

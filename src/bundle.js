@@ -29,6 +29,23 @@ export function bundlePath(...parts) {
 }
 
 /**
+ * The bundled adb binary. tool_failed when absent: the bundle is a release
+ * artifact, never a silent system download, and a host-global adb on PATH is
+ * explicitly not what ShotKit runs.
+ */
+export function adbExecutable() {
+  const exe = bundlePath('platform-tools', 'adb.exe');
+  if (!existsSync(exe)) {
+    throw new CaptureError(
+      'tool_failed',
+      'bundled adb is missing; run npm run bundle',
+      'android',
+    );
+  }
+  return exe;
+}
+
+/**
  * The bundled Chromium executable. Prefers the exact path recorded by the
  * bundle script and falls back to the chromium-<rev>/chrome-win(64) layout so
  * a re-bundled vendor tree still resolves. Throws tool_failed when absent:
