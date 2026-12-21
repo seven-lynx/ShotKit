@@ -85,7 +85,18 @@ async function run(argv) {
 
     log(`running ${job.target}/${job.mode}${job.id ? ` job "${job.id}"` : ''} -> ${outDir}`);
     const capture = job.target === 'web' ? captureWeb : captureAndroid;
-    const result = await capture(job, { outDir, log });
+    let result;
+    try {
+      result = await capture(job, { outDir, log });
+    } catch (cause) {
+      if (cause instanceof CaptureError) throw cause;
+      // A backend crash is still a run failure, not a stack trace on stdout.
+      throw new CaptureError(
+        'tool_failed',
+        `${job.target} capture backend crashed: ${cause?.message ?? cause}`,
+        job.target,
+      );
+    }
 
     const manifest = successManifest({
       job,
@@ -96,7 +107,7 @@ async function run(argv) {
     writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     return { manifest, ok: true };
   } catch (cause) {
-    if (cause instanceof CaptureError) {
+    if (cause instanceof CaptureError || cause.code === 'capture_failed') {
       const manifest = failureManifest({
         job,
         code: cause.code,

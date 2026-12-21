@@ -31,6 +31,8 @@ shotkit run --job job.json --out out\capture --json
 Requires Node.js 22 or newer.
 
 ```powershell
+npm install
+npm run bundle   # pins Playwright Chromium into vendor/ (adb is bundled the same way)
 npm test
 node rundown.mjs brief
 ```

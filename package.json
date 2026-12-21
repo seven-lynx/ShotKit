@@ -8,10 +8,14 @@
     "shotkit": "src/cli.js"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=1"
+    "test": "node --test --test-concurrency=1",
+    "bundle": "node scripts/bundle.mjs"
   },
   "engines": {
     "node": ">=22"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
 }
