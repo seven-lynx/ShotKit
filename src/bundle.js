@@ -46,6 +46,29 @@ export function adbExecutable() {
 }
 
 /**
+ * The bundled ffmpeg executable. Playwright ships it beside Chromium for video
+ * muxing, so the Windows recorder encodes with the pinned bundle rather than a
+ * host-global binary. Throws tool_failed when absent.
+ */
+export function ffmpegExecutable() {
+  const browsers = bundlePath('browsers');
+  if (existsSync(browsers)) {
+    for (const entry of readdirSync(browsers)) {
+      if (!entry.startsWith('ffmpeg-')) continue;
+      for (const name of ['ffmpeg-win64.exe', 'ffmpeg-linux', 'ffmpeg-mac']) {
+        const exe = path.join(browsers, entry, name);
+        if (existsSync(exe)) return exe;
+      }
+    }
+  }
+  throw new CaptureError(
+    'tool_failed',
+    'bundled ffmpeg is missing; run npm run bundle',
+    'windows',
+  );
+}
+
+/**
  * The bundled Chromium executable. Prefers the exact path recorded by the
  * bundle script and falls back to the chromium-<rev>/chrome-win(64) layout so
  * a re-bundled vendor tree still resolves. Throws tool_failed when absent:

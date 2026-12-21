@@ -5,7 +5,7 @@ export class CaptureError extends Error {
   /**
    * @param {'target_unreachable'|'no_device'|'tool_failed'} code
    * @param {string} message
-   * @param {'web'|'android'} target
+   * @param {'web'|'android'|'windows'|'linux'} target
    */
   constructor(code, message, target) {
     super(message);

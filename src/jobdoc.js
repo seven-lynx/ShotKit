@@ -15,10 +15,13 @@ const JOB_KEYS = new Set([
   'fullPage',
   'storageState',
   'device',
+  'window',
+  'display',
 ]);
 
 const WEB_KEYS = new Set(['id', 'target', 'mode', 'url', 'durationMs', 'viewport', 'fullPage', 'storageState']);
 const ANDROID_KEYS = new Set(['id', 'target', 'mode', 'durationMs', 'device']);
+const DESKTOP_KEYS = new Set(['id', 'target', 'mode', 'durationMs', 'window', 'display']);
 
 export class UsageError extends Error {
   constructor(message) {
@@ -42,8 +45,8 @@ function validateJob(job) {
       throw new UsageError(`unknown job field "${key}"`);
     }
   }
-  if (job.target !== 'web' && job.target !== 'android') {
-    throw new UsageError('job.target must be "web" or "android"');
+  if (job.target !== 'web' && job.target !== 'android' && job.target !== 'windows' && job.target !== 'linux') {
+    throw new UsageError('job.target must be "web", "android", "windows", or "linux"');
   }
   if (job.mode !== 'screenshot' && job.mode !== 'record') {
     throw new UsageError('job.mode must be "screenshot" or "record"');
@@ -52,7 +55,7 @@ function validateJob(job) {
     throw new UsageError('job.id must be a non-empty string');
   }
 
-  const allowed = job.target === 'web' ? WEB_KEYS : ANDROID_KEYS;
+  const allowed = job.target === 'web' ? WEB_KEYS : job.target === 'android' ? ANDROID_KEYS : DESKTOP_KEYS;
   for (const key of Object.keys(job)) {
     if (!allowed.has(key)) {
       throw new UsageError(`job field "${key}" is not valid for target "${job.target}"`);
@@ -85,6 +88,15 @@ function validateJob(job) {
   if (job.target === 'android') {
     if (typeof job.device !== 'string' || job.device === '') {
       throw new UsageError('android job.device must be a non-empty adb serial');
+    }
+  }
+
+  if (job.target === 'windows' || job.target === 'linux') {
+    if (job.window !== undefined && (typeof job.window !== 'string' || job.window.trim() === '')) {
+      throw new UsageError(`${job.target} job.window must be a non-empty title match`);
+    }
+    if (job.display !== undefined && (!Number.isInteger(job.display) || job.display < 1)) {
+      throw new UsageError(`${job.target} job.display must be an integer of at least 1`);
     }
   }
 

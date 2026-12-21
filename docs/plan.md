@@ -13,7 +13,7 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 - No general RPA runner - because URL/device capture is the job; arbitrary scripted flows can arrive as a later job action.
 
 ## Data
-- CaptureJob: id, target (web or android), mode (screenshot or record), target options, and output directory.
+- CaptureJob: id, target (web, android, windows, or linux), mode (screenshot or record), target options, and output directory.
 - Artifact: path, kind, mime, bytes, sha256, width/height or durationMs, target, createdAt, and tool version.
 - Manifest: schemaVersion, job, ok, artifacts, warnings, error, and bundled tool versions.
 - Owner: the caller owns the output directory and all files in it.
@@ -38,7 +38,10 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 - req-6: When `--json` is passed, stdout MUST contain only one JSON object parseable by `JSON.parse`, while logs and progress go to stderr.
 - req-7: When a web job names an optional Playwright `storageState` file, the system MUST use that state for the capture and MUST NOT copy the state file into `<out>` or echo its contents in the manifest or stdout.
 - req-8: When the release archive is unpacked on a clean Windows host with no global Playwright or adb on PATH, the system MUST run web and Android screenshot jobs using only its bundled tools.
-- Errors: exit 1 shape `{"ok":false,"error":{"code":"target_unreachable"|"no_device"|"tool_failed","message":"...","target":"web"|"android"}}`; exit 2 for bad CLI usage.
+- req-9: When a valid `windows` screenshot job names a visible top-level window by `window` title match or a monitor by `display` index (1-based, default primary), the system MUST write a PNG and `manifest.json` in `<out>` within 30 seconds using the Win32 API (user32/GDI: EnumWindows, EnumDisplayMonitors, PrintWindow with a screen BitBlt fallback), with sha256, probed width/height equal to the geometry the Windows API reports for that window or monitor, the matched title or monitor index, and the Windows OS build in the manifest.
+- req-10: When a valid `windows` record job names a visible top-level window or a monitor and `durationMs` at most 15000, the system MUST write a playable WebM and `manifest.json` in `<out>` within 45 seconds, capturing frames with the same Win32 calls and encoding with the bundled ffmpeg, with sha256, probed width/height equal to the reported geometry, probed `durationMs` within 2 seconds of the requested duration, the matched title or monitor index, the Windows OS build, and the bundled ffmpeg version in the manifest.
+- req-11: When a valid `linux` job runs on an X11 or Wayland session, the system MUST capture the named display (`display`, 1-based, default primary) or window (`window`, title substring) through the session's helpers behind the same job and manifest contract: screenshot jobs write a PNG and record jobs write a WebM with probed `durationMs` within 2 seconds of the requested duration, in `<out>` within 45 seconds, with sha256, probed dimensions, target `linux`, the session kind, and the tool names in the manifest. X11 uses xrandr or xdpyinfo, xdotool and xwininfo, ImageMagick import or scrot, and ffmpeg x11grab; Wayland uses wlr-randr or swaymsg for outputs, swaymsg or hyprctl for window geometry, grim or gnome-screenshot for stills, and wf-recorder with timeout for clips. A missing session, window, display, or required helper is a documented exit-1 error.
+- Errors: exit 1 shape `{"ok":false,"error":{"code":"target_unreachable"|"no_device"|"tool_failed","message":"...","target":"web"|"android"|"windows"|"linux"}}`; exit 2 for bad CLI usage. A desktop job whose window title matches nothing or whose display index is out of range is `target_unreachable`.
 
 ## Risks
 | Risk | Assumption | Impact | Cheapest test | Timebox |
@@ -51,7 +54,7 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 | Desktop capture differs later | The CLI contract carries to Windows and Linux desktop helpers | Linux compositor and Windows capture work needs new backends | Spike one Windows window and one Linux window capture after the first slice | 1 day |
 
 ## Done
-- Acceptance: req-1 through req-8 pass; a demo job captures a public web page still + 5s clip and an Android still + 5s clip into one folder with valid manifests; each failure case returns the documented error.
+- Acceptance: req-1 through req-10 pass; req-11 Linux helpers pass their fake-runner suite and await a live X11/Wayland host run; a demo job captures a public web page still + 5s clip and an Android still + 5s clip into one folder with valid manifests; each failure case returns the documented error.
 - Definition of done: code merged; tests green; acceptance checks passed by hand once; README runs from an empty checkout; the clean-host bundle check passes.
 
 ## Verification
@@ -65,6 +68,9 @@ Appetite: one focused week for the first slice; scope moves, the week does not.
 | req-6 | `test/cli-bundle.test.js` stdout is one JSON object | local | test log |
 | req-7 | `test/cli-web.test.js` storageState capture and redaction | local | test log |
 | req-8 | `test/cli-bundle.test.js` clean-PATH captures and `scripts/verify-bundle.ps1` | clean Windows host or this checkout with PATH stripped | command log, PNG, manifest.json |
+| req-9 | `test/cli-windows.test.js` window and display screenshots against the live desktop | Windows host with an interactive desktop session | test log, PNG, manifest.json |
+| req-10 | `test/cli-windows.test.js` window and display recordings against the live desktop | Windows host with an interactive desktop session | test log, WebM, manifest.json |
+| req-11 | `test/cli-linux.test.js` X11/Wayland helper planning, command construction, parsing, and error mapping with a fake runner | any host for the helper suite; live run on a Linux X11/Wayland host pending | test log (fake runner) |
 
 ## First slice
 A Windows-hosted `shotkit run` that uses bundled Playwright Chromium and bundled adb to capture one web page screenshot and 5s video plus one Android screenshot and 5s video into one output folder with one JSON manifest, including the clean-PATH and failure paths.

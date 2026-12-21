@@ -12,7 +12,7 @@
       "description": "Optional label carried into the manifest."
     },
     "target": {
-      "enum": ["web", "android"]
+      "enum": ["web", "android", "windows", "linux"]
     },
     "mode": {
       "enum": ["screenshot", "record"]
@@ -51,6 +51,16 @@
       "type": "string",
       "minLength": 1,
       "description": "Required for target=android: adb device serial."
+    },
+    "window": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional, target=windows or target=linux: case-insensitive title substring of a visible top-level window. Wins over display when both are given."
+    },
+    "display": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Optional, target=windows or target=linux: 1-based monitor index (primary first, then left-to-right). Default 1. Ignored when window matches."
     }
   },
   "allOf": [
@@ -70,7 +80,49 @@
             { "required": ["url"] },
             { "required": ["viewport"] },
             { "required": ["fullPage"] },
-            { "required": ["storageState"] }
+            { "required": ["storageState"] },
+            { "required": ["window"] },
+            { "required": ["display"] }
+          ]
+        }
+      }
+    },
+    {
+      "if": { "properties": { "target": { "const": "windows" } } },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["url"] },
+            { "required": ["viewport"] },
+            { "required": ["fullPage"] },
+            { "required": ["storageState"] },
+            { "required": ["device"] }
+          ]
+        }
+      }
+    },
+    {
+      "if": { "properties": { "target": { "const": "linux" } } },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["url"] },
+            { "required": ["viewport"] },
+            { "required": ["fullPage"] },
+            { "required": ["storageState"] },
+            { "required": ["device"] }
+          ]
+        }
+      }
+    },
+    {
+      "if": { "properties": { "target": { "const": "web" } } },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["device"] },
+            { "required": ["window"] },
+            { "required": ["display"] }
           ]
         }
       }
