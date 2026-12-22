@@ -108,12 +108,14 @@ async function capture(job) {
 bundledAdb();
 const SKIP_DEVICE = process.env.SHOTKIT_SKIP_DEVICE_TESTS === '1';
 // This host's USB link drops the device briefly now and then; retry the
-// presence probe. With no device attached the live cases skip; the helper
-// contracts below still run on every host.
+// presence probe before treating "no device" as a precondition failure.
 let SERIAL;
 for (let attempt = 0; attempt < 4 && !SERIAL && !SKIP_DEVICE; attempt += 1) {
   SERIAL = process.env.SHOTKIT_TEST_SERIAL ?? connectedSerial();
   if (!SERIAL) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+}
+if (!SKIP_DEVICE) {
+  assert.ok(SERIAL, `a device must be attached for the android checks (adb devices: none in state "device")`);
 }
 
 function pngBytes(width, height, pixelAt) {
