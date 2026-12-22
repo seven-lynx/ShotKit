@@ -4,7 +4,7 @@
 // PATH, no global Playwright, no ms-playwright fall-back - exactly the
 // release-archive promise on a fresh Windows host.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -14,6 +14,17 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
+const ADB = path.join(REPO, 'vendor', 'platform-tools', 'adb.exe');
+
+function connectedSerial() {
+  const res = spawnSync(ADB, ['devices'], { encoding: 'utf8', timeout: 15000 });
+  if (res.status !== 0) return undefined;
+  for (const line of res.stdout.split(/\r?\n/).slice(1)) {
+    const [serial, state] = line.trim().split(/\s+/);
+    if (state === 'device') return serial;
+  }
+  return undefined;
+}
 
 function tmp() {
   return mkdtempSync(path.join(os.tmpdir(), 'shotkit-bundle-'));
@@ -144,8 +155,13 @@ test('req-8: web screenshot succeeds with only system directories on PATH', asyn
   }
 });
 
-test('req-8: android screenshot succeeds with only system directories on PATH', async () => {
-  const serial = process.env.SHOTKIT_TEST_SERIAL ?? 'R5CR11KBNYH';
+test('req-8: android screenshot succeeds with only system directories on PATH', async (t) => {
+  const serial = process.env.SHOTKIT_TEST_SERIAL ?? connectedSerial();
+  if (!serial && process.env.SHOTKIT_SKIP_DEVICE_TESTS === '1') {
+    t.skip('SHOTKIT_SKIP_DEVICE_TESTS=1 and no Android device is attached');
+    return;
+  }
+  assert.ok(serial, 'an Android device must be attached for the clean-PATH android check');
   const dir = tmp();
   const job = writeJob(dir, { id: 'clean-android', target: 'android', mode: 'screenshot', device: serial });
   const res = await runCli(['run', '--job', job, '--out', path.join(dir, 'out'), '--json'], cleanEnv());

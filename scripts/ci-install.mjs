@@ -95,6 +95,8 @@ function extract(archive, dest) {
   }
   if (ext === '.zip') {
     if (process.platform === 'win32') {
+      const tar = spawnSync('tar', ['-xf', archive, '-C', dest], { encoding: 'utf8' });
+      if (tar.status === 0) return;
       const quote = (value) => `'${String(value).replace(/'/g, "''")}'`;
       run('powershell.exe', [
         '-NoProfile',
@@ -102,7 +104,7 @@ function extract(archive, dest) {
         '-ExecutionPolicy',
         'Bypass',
         '-Command',
-        `Expand-Archive -LiteralPath ${quote(archive)} -DestinationPath ${quote(dest)} -Force`,
+        `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory(${quote(archive)}, ${quote(dest)})`,
       ]);
     } else {
       run('unzip', ['-q', '-o', archive, '-d', dest]);

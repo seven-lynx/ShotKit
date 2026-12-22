@@ -33,6 +33,38 @@ function connectedSerial() {
   return undefined;
 }
 
+function startScreenMotion(serial) {
+  spawnSync(ADB, ['-s', serial, 'shell', 'input', 'keyevent', '224'], { encoding: 'utf8', timeout: 15000 });
+  spawnSync(ADB, ['-s', serial, 'shell', 'am', 'start', '-a', 'android.settings.SETTINGS'], {
+    encoding: 'utf8',
+    timeout: 15000,
+    windowsHide: true,
+  });
+  let step = 0;
+  const timer = setInterval(() => {
+    step += 1;
+    if (step % 2 === 1) {
+      // The capture sends HOME before screenrecord starts; keep bringing
+      // Settings back so the swipes below keep redrawing while it records.
+      spawnSync(ADB, ['-s', serial, 'shell', 'am', 'start', '-a', 'android.settings.SETTINGS'], {
+        encoding: 'utf8',
+        timeout: 3000,
+        windowsHide: true,
+      });
+      return;
+    }
+    const from = step % 2 === 0 ? ['500', '1900'] : ['500', '300'];
+    const to = step % 2 === 0 ? ['500', '300'] : ['500', '1900'];
+    spawnSync(ADB, ['-s', serial, 'shell', 'input', 'swipe', ...from, ...to, '300'], {
+      encoding: 'utf8',
+      timeout: 3000,
+      windowsHide: true,
+    });
+  }, 450);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
 function runCli(args) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [CLI, ...args], { cwd: REPO });
@@ -64,16 +96,23 @@ async function capture(job) {
 }
 
 bundledAdb();
+const SKIP_DEVICE = process.env.SHOTKIT_SKIP_DEVICE_TESTS === '1';
 // This host's USB link drops the device briefly now and then; retry the
 // presence probe before treating "no device" as a precondition failure.
 let SERIAL;
-for (let attempt = 0; attempt < 4 && !SERIAL; attempt += 1) {
+for (let attempt = 0; attempt < 4 && !SERIAL && !SKIP_DEVICE; attempt += 1) {
   SERIAL = process.env.SHOTKIT_TEST_SERIAL ?? connectedSerial();
   if (!SERIAL) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
 }
-assert.ok(SERIAL, `a device must be attached for the android checks (adb devices: none in state "device")`);
+if (!SKIP_DEVICE) {
+  assert.ok(SERIAL, `a device must be attached for the android checks (adb devices: none in state "device")`);
+}
 
-test('req-3: android screenshot writes PNG + manifest with the serial within 20s', async () => {
+test('req-3: android screenshot writes PNG + manifest with the serial within 20s', async (t) => {
+  if (!SERIAL) {
+    t.skip('SHOTKIT_SKIP_DEVICE_TESTS=1 and no Android device is attached');
+    return;
+  }
   const res = await capture({ id: 'phone', target: 'android', mode: 'screenshot', device: SERIAL });
   assert.equal(res.code, 0, `cli exit 0 (stderr: ${res.stderr})`);
   assert.ok(res.elapsed < 20000, `elapsed ${res.elapsed}ms under the 20s budget`);
@@ -93,23 +132,32 @@ test('req-3: android screenshot writes PNG + manifest with the serial within 20s
   assert.deepEqual(readdirSync(res.outDir).sort(), ['manifest.json', 'phone.png']);
 });
 
-test('req-4: android record writes playable MP4 within 2s of the requested duration under 35s', async () => {
-  const res = await capture({ id: 'clip', target: 'android', mode: 'record', device: SERIAL, durationMs: 3000 });
-  assert.equal(res.code, 0, `cli exit 0 (stderr: ${res.stderr})`);
-  assert.ok(res.elapsed < 35000, `elapsed ${res.elapsed}ms under the 35s budget`);
-  const m = res.manifest;
-  assert.equal(m.ok, true);
-  const art = m.artifacts[0];
-  assert.equal(art.mime, 'video/mp4');
-  assert.equal(art.kind, 'video');
-  assert.ok(Math.abs(art.durationMs - 3000) <= 2000, `probed duration ${art.durationMs}ms within 2s of 3000ms`);
-  assert.ok(art.width > 0 && art.height > 0);
-  const head = readFileSync(path.join(res.outDir, art.path)).subarray(4, 8).toString('latin1');
-  assert.equal(head, 'ftyp', 'MP4 ftyp magic (playable)');
-  assert.deepEqual(readdirSync(res.outDir).sort(), ['clip.mp4', 'manifest.json'], 'no stray files in --out');
-  // Nothing left behind on the device.
-  const leftover = spawnSync(ADB, ['-s', SERIAL, 'shell', 'ls', '/sdcard/'], { encoding: 'utf8', timeout: 15000 });
-  assert.ok(!leftover.stdout.includes('shotkit-'), 'device-side recording removed');
+test('req-4: android record writes playable MP4 within 2s of the requested duration under 35s', async (t) => {
+  if (!SERIAL) {
+    t.skip('SHOTKIT_SKIP_DEVICE_TESTS=1 and no Android device is attached');
+    return;
+  }
+  const stopMotion = startScreenMotion(SERIAL);
+  try {
+    const res = await capture({ id: 'clip', target: 'android', mode: 'record', device: SERIAL, durationMs: 3000 });
+    assert.equal(res.code, 0, `cli exit 0 (stderr: ${res.stderr})`);
+    assert.ok(res.elapsed < 35000, `elapsed ${res.elapsed}ms under the 35s budget`);
+    const m = res.manifest;
+    assert.equal(m.ok, true);
+    const art = m.artifacts[0];
+    assert.equal(art.mime, 'video/mp4');
+    assert.equal(art.kind, 'video');
+    assert.ok(Number.isFinite(art.durationMs) && Math.abs(art.durationMs - 3000) <= 2000, `probed duration ${art.durationMs}ms within 2s of 3000ms`);
+    assert.ok(art.width > 0 && art.height > 0);
+    const head = readFileSync(path.join(res.outDir, art.path)).subarray(4, 8).toString('latin1');
+    assert.equal(head, 'ftyp', 'MP4 ftyp magic (playable)');
+    assert.deepEqual(readdirSync(res.outDir).sort(), ['clip.mp4', 'manifest.json'], 'no stray files in --out');
+    // Nothing left behind on the device.
+    const leftover = spawnSync(ADB, ['-s', SERIAL, 'shell', 'ls', '/sdcard/'], { encoding: 'utf8', timeout: 15000 });
+    assert.ok(!leftover.stdout.includes('shotkit-'), 'device-side recording removed');
+  } finally {
+    stopMotion();
+  }
 });
 
 test('android no_device: an unknown serial exits 1 with the documented shape', async () => {
