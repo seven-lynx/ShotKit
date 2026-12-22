@@ -1,14 +1,24 @@
-// Wayland desktop capture helper. Outputs come from wlr-randr or swaymsg,
-// screenshots from grim (with a gnome-screenshot fallback for a full-screen
-// still), windows from the compositor tree (swaymsg or hyprctl), and clips
-// from wf-recorder stopped by coreutils timeout so durationMs is honoured.
-// Generic Wayland exposes no global window list: a window job without a
-// supporting compositor query is a documented tool_failed error.
+// Wayland desktop capture helper. Portal-first: when gdbus can reach
+// org.freedesktop.portal.ScreenCast, streams are captured through PipeWire and
+// the buffer dimensions (probed from the captured frame), not the portal's
+// compositor-coordinate size/position, set the output size. VIRTUAL is a new
+// virtual monitor, not a workspace. wlr-screencopy (grim) is deprecated and
+// ext-image-copy-capture-v1 is still testing-phase, so direct helpers stay as
+// compositor-specific fallback: wlr-randr/swaymsg outputs, grim screenshots
+// (gnome-screenshot for a full-screen still), swaymsg/hyprctl window geometry,
+// and wf-recorder clips under coreutils timeout. A compositor with neither a
+// portal nor a matching helper fails with a message naming that limit.
+import { readFileSync } from 'node:fs';
+
 import { CaptureError } from '../errors.js';
+import { pngSize, webmMeta } from '../probe/media.js';
 
 const LOOKUP_TIMEOUT_MS = 10000;
 const CAPTURE_TIMEOUT_MS = 20000;
 const RECORD_TIMEOUT_MS = 60000;
+const PORTAL_DEST = 'org.freedesktop.portal.Desktop';
+const PORTAL_PATH = '/org/freedesktop/portal/desktop';
+const PORTAL_LIMIT = 'no xdg-desktop-portal ScreenCast: generic Wayland has no global window list or output geometry without the portal';
 
 function run(ctx, cmd, args, opts = {}) {
   return ctx.run(cmd, args, { timeout: opts.timeout ?? LOOKUP_TIMEOUT_MS });
@@ -102,7 +112,7 @@ function selectDisplay(ctx, display) {
   }
   throw new CaptureError(
     'tool_failed',
-    `wlr-randr or swaymsg is required to select Wayland display ${display}`,
+    `wlr-randr or swaymsg is required to select Wayland display ${display} (${PORTAL_LIMIT})`,
     'linux',
   );
 }
@@ -189,7 +199,7 @@ function findWindow(ctx, title) {
   }
   throw new CaptureError(
     'tool_failed',
-    'Wayland window capture needs swaymsg (Sway) or hyprctl (Hyprland) to locate a window by title',
+    `Wayland window capture needs swaymsg (Sway) or hyprctl (Hyprland) to locate a window by title, and this compositor gives ${PORTAL_LIMIT}`,
     'linux',
   );
 }
@@ -215,7 +225,193 @@ function acceptRecording(ctx, res) {
   }
 }
 
+/**
+ * The output geometry of one portal stream: the PipeWire buffer is the truth.
+ * The portal reports `size` and `position` in compositor coordinates that may
+ * differ from buffer pixels, so the output width/height come from the measured
+ * buffer and the portal size is kept only for reference. VIRTUAL (4) adds a
+ * virtual monitor, not a workspace.
+ */
+export function portalOutputGeometry(stream, buffer) {
+  const size = stream?.size ?? {};
+  const pos = stream?.position ?? {};
+  const measured = buffer ?? stream?.buffer ?? {};
+  const width = Number(measured.width);
+  const height = Number(measured.height);
+  const node = stream?.node ?? stream?.id;
+  if (!(width > 0) || !(height > 0)) {
+    throw new CaptureError(
+      'tool_failed',
+      `portal stream ${node ?? '?'} has no PipeWire buffer size (portal reported ${size.width ?? '?'}x${size.height ?? '?'}, which is compositor coordinates, not pixels)`,
+      'linux',
+    );
+  }
+  const sourceType = Number(stream?.type ?? stream?.sourceType ?? 0);
+  return {
+    node,
+    x: Number.isFinite(Number(pos.x)) ? Number(pos.x) : 0,
+    y: Number.isFinite(Number(pos.y)) ? Number(pos.y) : 0,
+    width,
+    height,
+    portalWidth: Number.isFinite(Number(size.width)) ? Number(size.width) : undefined,
+    portalHeight: Number.isFinite(Number(size.height)) ? Number(size.height) : undefined,
+    virtual: stream?.virtual === true || sourceType === 4,
+  };
+}
+
+/** Resolve every portal stream against its measured PipeWire buffer geometry. */
+export function resolvePortalStreams(streams, buffers = []) {
+  const list = Array.isArray(streams) ? streams : [];
+  const byNode = new Map();
+  for (const b of buffers) {
+    if (b && b.node !== undefined && b.node !== null) byNode.set(String(b.node), b);
+  }
+  return list.map((stream, index) => {
+    const node = stream?.node ?? stream?.id;
+    const measured = (node !== undefined && byNode.get(String(node))) || buffers[index] || null;
+    return portalOutputGeometry(stream, measured);
+  });
+}
+
+/** Parse the ScreenCast Start reply into its stream list. */
+export function parsePortalStreams(text) {
+  const raw = String(text ?? '').trim();
+  if (raw === '') {
+    throw new CaptureError('tool_failed', 'xdg-desktop-portal ScreenCast returned no streams', 'linux');
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new CaptureError('tool_failed', 'xdg-desktop-portal ScreenCast returned unreadable stream JSON', 'linux');
+  }
+  const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.streams) ? parsed.streams : null;
+  if (list === null || list.length === 0) {
+    throw new CaptureError('tool_failed', 'xdg-desktop-portal ScreenCast returned no streams', 'linux');
+  }
+  return list;
+}
+
+function portalProbe(ctx) {
+  if (!ctx.hasTool('gdbus')) return null;
+  const res = run(ctx, 'gdbus', [
+    'call', '--session', '--dest', PORTAL_DEST, '--object-path', PORTAL_PATH,
+    '--method', 'org.freedesktop.DBus.Properties.Get',
+    'org.freedesktop.portal.ScreenCast', 'version',
+  ]);
+  if (res.error || res.status !== 0) return null;
+  return String(res.stdout ?? '').trim();
+}
+
+function portalCall(ctx, method, args) {
+  const res = run(ctx, 'gdbus', [
+    'call', '--session', '--dest', PORTAL_DEST, '--object-path', PORTAL_PATH,
+    '--method', method, ...args,
+  ]);
+  if (res.error || res.status !== 0) {
+    throw new CaptureError('tool_failed', `xdg-desktop-portal ${method.split('.').pop()} failed: ${detailOf(res)}`, 'linux');
+  }
+  return String(res.stdout ?? '').trim();
+}
+
+function probeBuffer(file, record) {
+  let buf;
+  try {
+    buf = readFileSync(file);
+  } catch {
+    return null;
+  }
+  if (record) {
+    const meta = webmMeta(buf);
+    return meta.playable && meta.width > 0 && meta.height > 0
+      ? { width: meta.width, height: meta.height }
+      : null;
+  }
+  return pngSize(buf) ?? null;
+}
+
+function portalStreamFor(ctx, job) {
+  portalCall(ctx, 'org.freedesktop.portal.ScreenCast.CreateSession', [
+    "{'handle_token': <'shotkit'>, 'session_handle_token': <'shotkit'>}",
+  ]);
+  const session = `${PORTAL_PATH}/session/shotkit`;
+  // 1 MONITOR, 2 WINDOW; 4 VIRTUAL would be a new virtual monitor, not a workspace.
+  const sourceType = job.window !== undefined ? 2 : 1;
+  portalCall(ctx, 'org.freedesktop.portal.ScreenCast.SelectSources', [
+    session,
+    `{'types': <uint32 ${sourceType}>, 'multiple': <false>}`,
+  ]);
+  const streams = parsePortalStreams(
+    portalCall(ctx, 'org.freedesktop.portal.ScreenCast.Start', [session, '']),
+  );
+  const display = job.display ?? 1;
+  const index = job.window !== undefined ? 0 : display - 1;
+  if (!Number.isInteger(index) || index < 0 || index >= streams.length) {
+    throw new CaptureError(
+      'target_unreachable',
+      `display ${display} does not exist (${streams.length} portal stream(s) reported)`,
+      'linux',
+    );
+  }
+  return streams[index];
+}
+
+function gstPortalArgs(node, ctx, record) {
+  const source = ['pipewiresrc', `path=${node}`];
+  if (record) {
+    return [
+      '-q', '-e', ...source,
+      '!', 'videoconvert',
+      '!', 'videorate', '!', 'video/x-raw,framerate=8/1',
+      '!', 'vp9enc', '!', 'webmmux',
+      '!', 'filesink', `location=${ctx.outFile}`,
+    ];
+  }
+  return [
+    '-q', ...source, 'num-buffers=1',
+    '!', 'videoconvert',
+    '!', 'pngenc',
+    '!', 'filesink', `location=${ctx.outFile}`,
+  ];
+}
+
+function capturePortal(job, ctx) {
+  const record = job.mode === 'record';
+  requireTool(ctx, 'gst-launch-1.0', 'consuming an xdg-desktop-portal ScreenCast PipeWire stream');
+  const stream = portalStreamFor(ctx, job);
+  const node = stream.node ?? stream.id;
+  if (node === undefined || node === null) {
+    throw new CaptureError('tool_failed', 'portal stream reported no PipeWire node id', 'linux');
+  }
+  const args = gstPortalArgs(String(node), ctx, record);
+  if (record) {
+    requireTool(ctx, 'timeout', 'stopping a Wayland recording after durationMs');
+    const seconds = (ctx.durationMs / 1000).toFixed(3);
+    const res = run(ctx, 'timeout', ['-s', 'INT', `${seconds}s`, 'gst-launch-1.0', ...args], {
+      timeout: RECORD_TIMEOUT_MS,
+    });
+    acceptRecording(ctx, res);
+  } else {
+    mustRun(ctx, 'gst-launch-1.0', args, { timeout: CAPTURE_TIMEOUT_MS });
+  }
+  const buffer = probeBuffer(ctx.outFile, record) ?? stream.buffer ?? null;
+  const geom = buffer ? portalOutputGeometry(stream, buffer) : null;
+  const display = job.display ?? 1;
+  const base = {
+    x: geom?.x,
+    y: geom?.y,
+    width: geom?.width,
+    height: geom?.height,
+    display: job.window !== undefined ? null : display,
+    tool: 'xdg-desktop-portal',
+    tools: ['gdbus', 'gst-launch-1.0', ...(record ? ['timeout'] : [])],
+  };
+  if (job.window !== undefined) return { kind: 'window', title: job.window, ...base };
+  return { kind: 'display', title: `portal:${node}`, ...base };
+}
+
 export function captureWayland(job, ctx) {
+  if (portalProbe(ctx) !== null) return capturePortal(job, ctx);
   const record = job.mode === 'record';
   if (job.window !== undefined) {
     const win = findWindow(ctx, job.window);
@@ -230,7 +426,7 @@ export function captureWayland(job, ctx) {
         display: null, tool: 'wf-recorder', tools: [win.tool, 'wf-recorder', 'timeout'],
       };
     }
-    requireTool(ctx, 'grim', 'screenshots');
+    requireTool(ctx, 'grim', `screenshots (${PORTAL_LIMIT})`);
     mustRun(ctx, 'grim', ['-g', geometry, ctx.outFile], { timeout: CAPTURE_TIMEOUT_MS });
     return {
       kind: 'window', title: win.title, x: win.x, y: win.y, width: win.width, height: win.height,
@@ -267,6 +463,6 @@ export function captureWayland(job, ctx) {
       display, tool: 'gnome-screenshot', tools: ['gnome-screenshot'],
     };
   }
-  requireTool(ctx, 'grim', 'screenshots');
+  requireTool(ctx, 'grim', `screenshots (${PORTAL_LIMIT})`);
   return null;
 }
