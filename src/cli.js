@@ -18,6 +18,7 @@ import { captureWeb } from './backends/web.js';
 import { captureAndroid } from './backends/android.js';
 import { captureWindows } from './backends/windows.js';
 import { captureLinux } from './backends/linux.js';
+import { buildRecipe } from './recipes.js';
 
 const CAPTURE = {
   web: captureWeb,
@@ -26,19 +27,11 @@ const CAPTURE = {
   linux: captureLinux,
 };
 
-const USAGE_TEXT = 'usage: shotkit run --job <job.json> --out <dir> [--json]';
+const USAGE_TEXT =
+  'usage: shotkit run --job <job.json> --out <dir> [--json]\n' +
+  '       shotkit recipe <article|app-demo|ci-smoke> --url <url> [--device <serial>] [--duration <ms>]';
 
-function parseArgs(argv) {
-  const [command, ...rest] = argv;
-  if (command === undefined) {
-    throw new UsageError(`missing command. ${USAGE_TEXT}`);
-  }
-  if (command === '--help' || command === '-h' || rest.includes('--help') || rest.includes('-h')) {
-    return { help: true };
-  }
-  if (command !== 'run') {
-    throw new UsageError(`unknown command "${command}". ${USAGE_TEXT}`);
-  }
+function parseRunArgs(rest) {
   const flags = { json: false };
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
@@ -57,20 +50,65 @@ function parseArgs(argv) {
   }
   if (flags.job === undefined) throw new UsageError(`--job is required. ${USAGE_TEXT}`);
   if (flags.out === undefined) throw new UsageError(`--out is required. ${USAGE_TEXT}`);
-  return { help: false, ...flags };
+  return flags;
+}
+
+function parseRecipeArgs(rest) {
+  let name;
+  const flags = { json: false };
+  for (let i = 0; i < rest.length; i += 1) {
+    const arg = rest[i];
+    if (arg === '--json') {
+      flags.json = true;
+    } else if (arg === '--url' || arg === '--device' || arg === '--duration') {
+      const value = rest[i + 1];
+      if (value === undefined || value.startsWith('--')) {
+        throw new UsageError(`${arg} requires a value`);
+      }
+      if (arg === '--duration') {
+        if (!/^\d+$/.test(value)) {
+          throw new UsageError('--duration must be a positive integer in milliseconds');
+        }
+        flags.durationMs = Number(value);
+      } else {
+        flags[arg.slice(2)] = value;
+      }
+      i += 1;
+    } else if (arg.startsWith('--')) {
+      throw new UsageError(`unknown flag "${arg}". ${USAGE_TEXT}`);
+    } else if (name === undefined) {
+      name = arg;
+    } else {
+      throw new UsageError(`unexpected argument "${arg}". ${USAGE_TEXT}`);
+    }
+  }
+  if (name === undefined) throw new UsageError(`recipe name is required. ${USAGE_TEXT}`);
+  if (flags.url === undefined) throw new UsageError(`--url is required. ${USAGE_TEXT}`);
+  return { name, url: flags.url, device: flags.device, durationMs: flags.durationMs, json: flags.json };
+}
+
+function parseArgs(argv) {
+  const [command, ...rest] = argv;
+  if (command === undefined) {
+    throw new UsageError(`missing command. ${USAGE_TEXT}`);
+  }
+  if (command === '--help' || command === '-h' || rest.includes('--help') || rest.includes('-h')) {
+    return { command: 'help', help: true };
+  }
+  if (command === 'run') {
+    return { command: 'run', help: false, ...parseRunArgs(rest) };
+  }
+  if (command === 'recipe') {
+    return { command: 'recipe', help: false, ...parseRecipeArgs(rest) };
+  }
+  throw new UsageError(`unknown command "${command}". ${USAGE_TEXT}`);
 }
 
 function log(message) {
   process.stderr.write(`shotkit: ${message}\n`);
 }
 
-async function run(argv) {
-  const flags = parseArgs(argv);
-  if (flags.help) {
-    process.stdout.write(`${USAGE_TEXT}\n`);
-    return 0;
-  }
-
+async function run(flags) {
   let jobs;
   let multi = false;
   try {
@@ -140,7 +178,21 @@ async function run(argv) {
 
 async function main(argv) {
   try {
-    const { manifest, ok } = await run(argv);
+    const flags = parseArgs(argv);
+    if (flags.help) {
+      process.stdout.write(`${USAGE_TEXT}\n`);
+      return 0;
+    }
+    if (flags.command === 'recipe') {
+      const document = buildRecipe(flags.name, {
+        url: flags.url,
+        device: flags.device,
+        durationMs: flags.durationMs,
+      });
+      process.stdout.write(`${JSON.stringify(document, null, 2)}\n`);
+      return 0;
+    }
+    const { manifest, ok } = await run(flags);
     if (flagsJson(argv)) {
       process.stdout.write(`${JSON.stringify(manifest)}\n`);
     } else {

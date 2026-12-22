@@ -1,0 +1,101 @@
+name: ShotKit Capture
+description: Install a ShotKit release archive, run a capture job or recipe, and upload the artifacts and manifest.
+author: seven-lynx
+
+inputs:
+  job:
+    description: Path to a ShotKit job JSON file (one CaptureJob or a multi-job document). Required unless recipe is set.
+    required: false
+    default: ''
+  recipe:
+    description: Recipe preset to run instead of job (article, app-demo, or ci-smoke). Requires url.
+    required: false
+    default: ''
+  url:
+    description: http(s) URL for the recipe preset.
+    required: false
+    default: ''
+  device:
+    description: Android adb serial for the app-demo recipe.
+    required: false
+    default: ''
+  duration-ms:
+    description: Clip length override in milliseconds for app-demo or ci-smoke.
+    required: false
+    default: ''
+  out:
+    description: Output directory for capture artifacts and manifest.json.
+    required: false
+    default: shotkit-out
+  version:
+    description: ShotKit release tag to install, or latest.
+    required: false
+    default: latest
+  archive-url:
+    description: Explicit URL or local path to a ShotKit release archive; skips the GitHub release lookup.
+    required: false
+    default: ''
+  repository:
+    description: Repository that publishes ShotKit release archives.
+    required: false
+    default: seven-lynx/shotkit
+  artifact-name:
+    description: Name of the uploaded workflow artifact.
+    required: false
+    default: shotkit-capture
+  retention-days:
+    description: Retention days for the uploaded artifact.
+    required: false
+    default: '14'
+  upload:
+    description: Upload artifacts and manifest as a workflow artifact (true or false).
+    required: false
+    default: 'true'
+
+outputs:
+  root:
+    description: Installed ShotKit directory.
+    value: ${{ steps.install.outputs.root }}
+  out:
+    description: Output directory containing the artifacts and manifest.json.
+    value: ${{ steps.run.outputs.out }}
+  manifest:
+    description: Path to the written manifest.json.
+    value: ${{ steps.run.outputs.manifest }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install ShotKit archive
+      id: install
+      shell: pwsh
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        node "${{ github.action_path }}/scripts/ci-install.mjs" `
+          --version "${{ inputs.version }}" `
+          --archive-url "${{ inputs.archive-url }}" `
+          --repository "${{ inputs.repository }}" `
+          --dest "${{ runner.temp }}/shotkit-install"
+
+    - name: Run ShotKit capture
+      id: run
+      shell: pwsh
+      run: |
+        node "${{ github.action_path }}/scripts/ci-run.mjs" `
+          --root "${{ steps.install.outputs.root }}" `
+          --out "${{ inputs.out }}" `
+          --job "${{ inputs.job }}" `
+          --recipe "${{ inputs.recipe }}" `
+          --url "${{ inputs.url }}" `
+          --device "${{ inputs.device }}" `
+          --duration-ms "${{ inputs.duration-ms }}"
+
+    - name: Upload capture artifacts
+      if: ${{ always() && inputs.upload == 'true' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.out }}
+        if-no-files-found: warn
+        retention-days: ${{ inputs.retention-days }}

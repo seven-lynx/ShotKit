@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="ShotKit">
+  <rect width="256" height="256" rx="56" fill="#0F172A"/>
+  <rect x="44" y="70" width="168" height="124" rx="24" fill="none" stroke="#F8FAFC" stroke-width="12"/>
+  <rect x="108" y="48" width="40" height="22" rx="8" fill="#F8FAFC"/>
+  <circle cx="128" cy="132" r="34" fill="none" stroke="#22D3EE" stroke-width="12"/>
+  <circle cx="128" cy="132" r="12" fill="#FBBF24"/>
+  <circle cx="186" cy="92" r="6" fill="#22D3EE"/>
+</svg>

@@ -1,0 +1,30 @@
+name: shotkit smoke
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Capture CI smoke evidence
+        id: shotkit
+        uses: seven-lynx/shotkit@main
+        with:
+          recipe: ci-smoke
+          url: https://example.com/
+          duration-ms: 2000
+          out: shotkit-out
+          artifact-name: shotkit-smoke
+
+      - name: Show the manifest path
+        run: echo "Captured ${{ steps.shotkit.outputs.manifest }}"
+
+      - name: Read the manifest
+        shell: pwsh
+        run: Get-Content "${{ steps.shotkit.outputs.manifest }}" -Raw | ConvertFrom-Json | Select-Object ok, artifacts

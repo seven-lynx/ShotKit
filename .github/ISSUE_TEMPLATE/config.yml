@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/seven-lynx/shotkit/security/advisories/new
+    about: Report a vulnerability privately; do not open a public issue.
+  - name: Support and usage questions
+    url: https://github.com/seven-lynx/shotkit/blob/main/SUPPORT.md
+    about: Read the support guidance before opening an issue.

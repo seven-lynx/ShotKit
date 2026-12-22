@@ -1,0 +1,244 @@
+// Agent-conveniences step 02: MCP stdio wrapper over the stable CLI and
+// manifest. These drive a real server process with JSON-RPC lines, including
+// one live web screenshot through shotkit_run and a manifest read-back.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SERVER = path.join(REPO, 'src', 'mcp-server.js');
+
+function tmp() {
+  return mkdtempSync(path.join(os.tmpdir(), 'shotkit-mcp-test-'));
+}
+
+function startServer() {
+  const child = spawn(process.execPath, [SERVER], { cwd: REPO, stdio: ['pipe', 'pipe', 'pipe'] });
+  let buffer = '';
+  let stderr = '';
+  const pending = new Map();
+  let nextId = 1;
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    buffer += chunk;
+    for (let at = buffer.indexOf('\n'); at !== -1; at = buffer.indexOf('\n')) {
+      const line = buffer.slice(0, at).trim();
+      buffer = buffer.slice(at + 1);
+      if (line === '') continue;
+      const message = JSON.parse(line);
+      const waiter = pending.get(message.id);
+      if (waiter !== undefined) {
+        pending.delete(message.id);
+        waiter.resolve(message);
+      }
+    }
+  });
+  child.stderr.on('data', (d) => { stderr += d; });
+  function request(method, params) {
+    const id = nextId;
+    nextId += 1;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`no response to ${method} in 45s\nstderr: ${stderr}`));
+      }, 45000);
+      pending.set(id, {
+        resolve: (message) => {
+          clearTimeout(timer);
+          resolve(message);
+        },
+      });
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    });
+  }
+  function notify(method, params) {
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method, params })}\n`);
+  }
+  async function close() {
+    child.stdin.end();
+    await new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        child.kill();
+        resolve();
+      }, 1000);
+      child.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  }
+  return { request, notify, close, stderr: () => stderr };
+}
+
+function parseToolContent(result) {
+  assert.ok(Array.isArray(result.content), 'tool result has content');
+  assert.equal(result.content[0].type, 'text');
+  return JSON.parse(result.content[0].text);
+}
+
+test('MCP initialize and tools/list describe the three wrapper tools', async () => {
+  const srv = startServer();
+  try {
+    const init = await srv.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'shotkit-test', version: '1.0.0' },
+    });
+    assert.equal(init.result.protocolVersion, '2024-11-05');
+    assert.equal(init.result.serverInfo.name, 'shotkit');
+    assert.deepEqual(init.result.capabilities, { tools: {} });
+    srv.notify('notifications/initialized', {});
+
+    const list = await srv.request('tools/list', {});
+    const tools = list.result.tools;
+    assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+      'shotkit_manifest',
+      'shotkit_recipe',
+      'shotkit_run',
+    ]);
+    const run = tools.find((tool) => tool.name === 'shotkit_run');
+    assert.deepEqual(run.inputSchema.required, ['out']);
+    assert.ok(run.inputSchema.properties.jobFile);
+    const recipe = tools.find((tool) => tool.name === 'shotkit_recipe');
+    assert.deepEqual(recipe.inputSchema.properties.name.enum.sort(), ['app-demo', 'article', 'ci-smoke']);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('MCP shotkit_recipe returns a preset document or a tool error', async () => {
+  const srv = startServer();
+  try {
+    const good = await srv.request('tools/call', {
+      name: 'shotkit_recipe',
+      arguments: { name: 'article', url: 'https://example.com/post' },
+    });
+    assert.equal(good.result.isError, false);
+    const doc = parseToolContent(good.result);
+    assert.equal(doc.schemaVersion, 1);
+    assert.equal(doc.jobs.length, 2);
+    assert.ok(doc.jobs.every((job) => job.target === 'web' && job.mode === 'screenshot'));
+    assert.deepEqual(good.result.structuredContent, doc);
+
+    const bad = await srv.request('tools/call', {
+      name: 'shotkit_recipe',
+      arguments: { name: 'nope', url: 'https://example.com/' },
+    });
+    assert.equal(bad.result.isError, true);
+    const failure = parseToolContent(bad.result);
+    assert.equal(failure.ok, false);
+    assert.match(failure.error.message, /unknown recipe/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('MCP shotkit_run captures a real page and shotkit_manifest reads it back', async () => {
+  const page = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end('<html><body><h1>shotkit mcp</h1></body></html>');
+  });
+  await new Promise((resolve) => page.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${page.address().port}/`;
+  const srv = startServer();
+  try {
+    const outDir = path.join(tmp(), 'out');
+    const run = await srv.request('tools/call', {
+      name: 'shotkit_run',
+      arguments: {
+        job: {
+          id: 'mcp-still',
+          target: 'web',
+          mode: 'screenshot',
+          url,
+          viewport: { width: 320, height: 240 },
+        },
+        out: outDir,
+      },
+    });
+    assert.equal(run.result.isError, false);
+    const manifest = parseToolContent(run.result);
+    assert.equal(manifest.ok, true);
+    assert.equal(manifest.artifacts.length, 1);
+    assert.equal(manifest.artifacts[0].path, 'mcp-still.png');
+    assert.equal(manifest.artifacts[0].target, 'web');
+    assert.equal(manifest.artifacts[0].width, 320);
+    assert.equal(manifest.artifacts[0].height, 240);
+    assert.ok(existsSync(path.join(outDir, 'manifest.json')), 'manifest.json written to out');
+
+    const read = await srv.request('tools/call', {
+      name: 'shotkit_manifest',
+      arguments: { out: outDir },
+    });
+    assert.equal(read.result.isError, false);
+    const summary = parseToolContent(read.result);
+    assert.equal(summary.schemaVersion, 1);
+    assert.equal(summary.ok, true);
+    assert.deepEqual(summary.artifacts.map((artifact) => artifact.path), ['mcp-still.png']);
+    assert.equal(summary.tools.chromium !== undefined, true);
+  } finally {
+    await srv.close();
+    await new Promise((resolve) => page.close(resolve));
+  }
+});
+
+test('MCP shotkit_run surfaces a usage failure as isError with the CLI manifest', async () => {
+  const srv = startServer();
+  try {
+    const res = await srv.request('tools/call', {
+      name: 'shotkit_run',
+      arguments: {
+        job: { target: 'ios', mode: 'screenshot' },
+        out: path.join(tmp(), 'out'),
+      },
+    });
+    assert.equal(res.result.isError, true);
+    const manifest = parseToolContent(res.result);
+    assert.equal(manifest.ok, false);
+    assert.equal(manifest.error.code, 'usage');
+    assert.match(manifest.error.message, /target/);
+
+    const noJob = await srv.request('tools/call', {
+      name: 'shotkit_run',
+      arguments: { out: path.join(tmp(), 'out') },
+    });
+    assert.equal(noJob.result.isError, true);
+    assert.match(parseToolContent(noJob.result).error.message, /requires either/);
+
+    const noOut = await srv.request('tools/call', {
+      name: 'shotkit_run',
+      arguments: { jobFile: path.join(tmp(), 'job.json') },
+    });
+    assert.equal(noOut.result.isError, true);
+
+    const fromFile = path.join(tmp(), 'jobs.json');
+    writeFileSync(fromFile, JSON.stringify({ target: 'ios', mode: 'screenshot' }));
+    const fileRes = await srv.request('tools/call', {
+      name: 'shotkit_run',
+      arguments: { jobFile: fromFile, out: path.join(tmp(), 'out') },
+    });
+    assert.equal(fileRes.result.isError, true);
+    assert.equal(parseToolContent(fileRes.result).error.code, 'usage');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('MCP unknown method and unknown tool return JSON-RPC errors', async () => {
+  const srv = startServer();
+  try {
+    const method = await srv.request('no/such/method', {});
+    assert.equal(method.error.code, -32601);
+    const tool = await srv.request('tools/call', { name: 'nope', arguments: {} });
+    assert.equal(tool.error.code, -32602);
+    const badArgs = await srv.request('tools/call', { name: 'shotkit_run', arguments: [] });
+    assert.equal(badArgs.error.code, -32602);
+  } finally {
+    await srv.close();
+  }
+});
