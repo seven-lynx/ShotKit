@@ -4,6 +4,11 @@
 // preset is validated by the same parser as a hand-written job file.
 import { MAX_DURATION_MS, MIN_DURATION_MS, UsageError } from './jobdoc.js';
 
+// Every record job a preset emits uses the shared default recording profile
+// (MP4 + libx264, veryfast, CRF 23, yuv420p, 30 fps, -g 60) defined in
+// bundle.js; hardware encoders remain an opt-in fallback.
+export { RECORDING_DEFAULT, recordingProfile } from './bundle.js';
+
 const URL_PATTERN = /^https?:\/\//;
 
 const RECIPES = {
