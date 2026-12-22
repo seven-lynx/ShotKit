@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release-check:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      SHOTKIT_SKIP_DEVICE_TESTS: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare bundled toolchains
+        run: npm run bundle
+
+      - name: Build the release archive
+        run: npm run release
+
+      - name: Check third-party notices
+        run: node scripts/notices.mjs --check
+
+      - name: Run the suite
+        run: npm test
+
+      - name: Verify install, first run, and uninstall
+        run: node scripts/verify-release.mjs

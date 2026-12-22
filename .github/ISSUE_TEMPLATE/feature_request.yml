@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest a capture target, recipe, or workflow improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to capture, and what makes it hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: The flag, recipe, job field, or workflow you would like to see.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      options:
+        - CLI run
+        - CLI recipe
+        - MCP wrapper
+        - CI action
+        - docs or release packaging
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

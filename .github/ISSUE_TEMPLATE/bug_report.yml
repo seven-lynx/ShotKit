@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a failed capture, wrong manifest, or other ShotKit defect
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste credentials, cookies, or the contents of a storageState file.
+        Share a redacted job document and the manifest error instead.
+  - type: input
+    id: shotkit-version
+    attributes:
+      label: ShotKit version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Capture target
+      options:
+        - web
+        - android
+        - windows
+        - linux
+        - recipe / mcp / CI action
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you run, and what happened instead of what you expected?
+    validations:
+      required: true
+  - type: textarea
+    id: job
+    attributes:
+      label: Redacted job document or command
+      render: json
+  - type: textarea
+    id: manifest
+    attributes:
+      label: Manifest error or relevant manifest fields
+      render: json
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and Node.js version
+      placeholder: Windows 11, Node.js 22

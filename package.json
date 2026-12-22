@@ -1,7 +1,6 @@
 {
   "name": "shotkit",
-  "version": "0.0.0",
-  "private": true,
+  "version": "1.0.0",
   "description": "ShotKit - cross-platform screenshot and recording CLI for agents and CI",
   "type": "module",
   "bin": {
@@ -11,6 +10,8 @@
   "scripts": {
     "test": "node --test --test-concurrency=1",
     "bundle": "node scripts/bundle.mjs",
+    "release": "node scripts/release.mjs",
+    "verify:release": "node scripts/verify-release.mjs",
     "mcp": "node src/mcp-server.js"
   },
   "engines": {
