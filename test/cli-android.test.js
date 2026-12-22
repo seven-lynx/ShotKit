@@ -10,6 +10,16 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
+
+import {
+  blankCaptureWarning,
+  parseDisplayIds,
+  parseWmDensity,
+  parseWmSize,
+  pngIsUniform,
+  screencapCommand,
+} from '../src/backends/android.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
@@ -98,15 +108,78 @@ async function capture(job) {
 bundledAdb();
 const SKIP_DEVICE = process.env.SHOTKIT_SKIP_DEVICE_TESTS === '1';
 // This host's USB link drops the device briefly now and then; retry the
-// presence probe before treating "no device" as a precondition failure.
+// presence probe. With no device attached the live cases skip; the helper
+// contracts below still run on every host.
 let SERIAL;
 for (let attempt = 0; attempt < 4 && !SERIAL && !SKIP_DEVICE; attempt += 1) {
   SERIAL = process.env.SHOTKIT_TEST_SERIAL ?? connectedSerial();
   if (!SERIAL) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
 }
-if (!SKIP_DEVICE) {
-  assert.ok(SERIAL, `a device must be attached for the android checks (adb devices: none in state "device")`);
+
+function pngBytes(width, height, pixelAt) {
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    return Buffer.concat([len, Buffer.from(type, 'latin1'), data, Buffer.alloc(4)]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const raw = [];
+  for (let y = 0; y < height; y += 1) {
+    raw.push(Buffer.from([0]));
+    for (let x = 0; x < width; x += 1) raw.push(Buffer.from(pixelAt(x, y)));
+  }
+  const idat = deflateSync(Buffer.concat(raw));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', idat),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 }
+
+test('android screencap uses exec-out, passes -d for multi-display, and never uses -a', () => {
+  const two = parseDisplayIds([
+    'Display 4611686018427387904 (ACTIVE)',
+    '  portId=1',
+    'Display 12345 (VIRTUAL)',
+    '',
+  ].join('\n'));
+  assert.deepEqual(two.ids, ['4611686018427387904', '12345']);
+  assert.equal(two.active, '4611686018427387904');
+  const multi = screencapCommand('SER', two.ids, two.active);
+  assert.deepEqual(multi, ['-s', 'SER', 'exec-out', 'screencap', '-d', '4611686018427387904', '-p']);
+  assert.equal(multi.includes('-a'), false, '-a ignores -d and suffixes filenames');
+  assert.equal(multi.includes('shell'), false, 'shell would corrupt PNG bytes; exec-out is the raw path');
+  const single = screencapCommand('SER', ['111'], '111');
+  assert.deepEqual(single, ['-s', 'SER', 'exec-out', 'screencap', '-p']);
+  assert.equal(single.includes('-d'), false);
+});
+
+test('android wm size and wm density parse physical and override values', () => {
+  const size = parseWmSize('Physical size: 1080x2400\nOverride size: 720x1600\n');
+  assert.equal(size.physical, '1080x2400');
+  assert.equal(size.override, '720x1600');
+  assert.equal(size.width, 1080);
+  assert.equal(size.height, 2400);
+  const density = parseWmDensity('Physical density: 420\nOverride density: 480\n');
+  assert.equal(density.physical, 420);
+  assert.equal(density.override, 480);
+  assert.equal(density.density, 480, 'override density is the effective one');
+  assert.equal(parseWmDensity('Physical density: 320\n').density, 320);
+});
+
+test('android uniform blank frames are flagged as FLAG_SECURE omissions, not failures', () => {
+  const black = pngBytes(4, 4, () => [0, 0, 0, 255]);
+  const varied = pngBytes(4, 4, (x, y) => (x === 1 && y === 1 ? [255, 0, 0, 255] : [0, 0, 0, 255]));
+  assert.equal(pngIsUniform(black), true);
+  assert.equal(pngIsUniform(varied), false);
+  assert.equal(pngIsUniform(Buffer.from('not a png')), false);
+  assert.match(blankCaptureWarning(), /FLAG_SECURE/);
+});
 
 test('req-3: android screenshot writes PNG + manifest with the serial within 20s', async (t) => {
   if (!SERIAL) {
