@@ -67,6 +67,31 @@ rolled back, and how errors are reported.
   before posting.
 - Security problems go through the private route in [SECURITY.md](../SECURITY.md).
 
+## Deterministic image output
+
+- PNG has no canonical byte sequence: encoders choose filters, zlib streams, and
+  metadata. ShotKit therefore re-encodes every screenshot PNG deterministically
+  (filter `none`, zlib level 6, single sRGB chunk, interlace off, 8192-byte IDAT
+  chunks) before hashing it, so two runs over the same pixels give equal bytes.
+- The PNG metadata policy is an allowlist: required image chunks plus one sRGB
+  declaration survive; `tIME`, `eXIf`, `tEXt`/`iTXt`/`zTXt`, and every other
+  ancillary chunk are stripped. `pHYs` is omitted unless an explicit DPI is
+  requested (96 dpi is written as 3780 pixels/metre on both axes); DPI is never
+  inherited from the OS.
+- Every image artifact records its encoder stack and options in the manifest
+  (`artifact.encoding`, mirrored under `tools.encoders`): for PNG that is the
+  Node zlib version with the pinned options above.
+- WebP also has no canonical bytes and changes lossless output between libwebp
+  releases. The default WebP profile is lossless on libwebp >= 1.6.0 with
+  `-lossless -z 6 -exact -metadata none`: lossless encoding is pinned, `-exact`
+  preserves RGB under fully transparent RGBA pixels, metadata is `none`, and
+  threading stays single-threaded. Lossy WebP is opt-in only with an explicit
+  quality (`-preset text -q <0-100> -m 6 -metadata none`); it is never used for
+  golden pixel fixtures. WebP has no standard density chunk, so intended DPI is
+  stored in the manifest (`artifact.encoding.options.dpi`) and never embedded.
+- When a timestamp would otherwise be embedded, use `SOURCE_DATE_EPOCH`; the
+  deterministic PNG path embeds no wall-clock value at all.
+
 ## Release checks
 
 - `npm run release` builds `dist/shotkit-<version>-windows.zip` and

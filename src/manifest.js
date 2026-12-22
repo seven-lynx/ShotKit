@@ -6,6 +6,10 @@ import { jobEcho } from './jobdoc.js';
 export const SCHEMA_VERSION = 1;
 
 export function successManifest({ jobs, multi, artifacts, warnings = [], tools = {} }) {
+  const encoders = {};
+  for (const artifact of artifacts) {
+    if (artifact.encoding) encoders[artifact.mime] = artifact.encoding;
+  }
   return {
     schemaVersion: SCHEMA_VERSION,
     ...(multi ? { jobs: jobs.map(jobEcho) } : { job: jobEcho(jobs[0]) }),
@@ -13,7 +17,7 @@ export function successManifest({ jobs, multi, artifacts, warnings = [], tools =
     artifacts,
     warnings,
     error: null,
-    tools,
+    tools: { ...tools, ...(Object.keys(encoders).length > 0 ? { encoders } : {}) },
   };
 }
 
