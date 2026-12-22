@@ -12,6 +12,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { captureLinux, detectLinuxSession } from '../src/backends/linux.js';
+import { portalOutputGeometry, resolvePortalStreams } from '../src/backends/linux-wayland.js';
+import { pngSize } from '../src/probe/media.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
@@ -20,6 +22,18 @@ function writesOut(args, status = 0, stdout = '') {
   const out = args.find((a) => /\.(png|webm)$/i.test(String(a)));
   if (out) writeFileSync(out, 'stub');
   return { status, stdout, stderr: '' };
+}
+
+// A minimal PNG header with IHDR width/height, enough for pngSize to read the
+// buffer dimensions the PipeWire consumer wrote.
+function pngHeader(width, height) {
+  const buf = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
+  buf.writeUInt32BE(13, 8);
+  buf.write('IHDR', 12, 'latin1');
+  buf.writeUInt32BE(width, 16);
+  buf.writeUInt32BE(height, 20);
+  return buf;
 }
 
 function makeDescribe(calls) {
@@ -45,7 +59,7 @@ function makeDescribe(calls) {
   };
 }
 
-function setup(t, { env, tools, routes }) {
+function setup(t, { env, tools, routes, describe }) {
   const outDir = mkdtempSync(path.join(os.tmpdir(), 'shotkit-linux-'));
   t.after(() => rmSync(outDir, { recursive: true, force: true }));
   const runCalls = [];
@@ -68,7 +82,7 @@ function setup(t, { env, tools, routes }) {
       outDir,
       run,
       hasTool: (name) => toolSet.has(name),
-      describe: makeDescribe(describeCalls),
+      describe: describe ?? makeDescribe(describeCalls),
       log: () => {},
     },
   };
@@ -326,6 +340,97 @@ test('linux wayland window screenshot finds the sway tree geometry and crops wit
   assert.deepEqual(result.tools, { linuxSession: 'wayland', linuxTools: 'swaymsg,grim' });
   const grim = runCalls.find((c) => c.cmd === 'grim');
   assert.deepEqual(grim.args, ['-g', '100,200 800x600', path.join(outDir, 'wsway.png')]);
+});
+
+test('wayland portal geometry follows the PipeWire buffer, and VIRTUAL is a virtual monitor', () => {
+  const streams = [
+    { node: 7, position: { x: 0, y: 0 }, size: { width: 1280, height: 720 }, type: 1 },
+    { node: 8, position: { x: 1280, y: 0 }, size: { width: 1920, height: 1080 }, type: 4 },
+  ];
+  const resolved = resolvePortalStreams(streams, [
+    { node: 7, width: 2560, height: 1440 },
+    { node: 8, width: 1920, height: 1080 },
+  ]);
+  assert.equal(resolved[0].width, 2560, 'output width is the PipeWire buffer, not portal size');
+  assert.equal(resolved[0].height, 1440, 'output height is the PipeWire buffer, not portal size');
+  assert.equal(resolved[0].portalWidth, 1280, 'portal compositor-coordinate width stays reference-only');
+  assert.equal(resolved[0].virtual, false);
+  assert.equal(resolved[1].virtual, true, 'VIRTUAL adds a virtual monitor, not a workspace');
+  assert.throws(
+    () => portalOutputGeometry({ node: 9, size: { width: 1280, height: 720 } }),
+    /no PipeWire buffer size/,
+  );
+});
+
+test('wayland portal is tried before grim and output size follows the captured buffer', async (t) => {
+  const streams = [
+    { node: 42, position: { x: 0, y: 0 }, size: { width: 1280, height: 720 }, type: 1 },
+  ];
+  const { runCalls, opts } = setup(t, {
+    env: { WAYLAND_DISPLAY: 'wayland-0' },
+    tools: ['gdbus', 'gst-launch-1.0', 'grim'],
+    routes: {
+      gdbus: (args) => {
+        const method = args[args.indexOf('--method') + 1] ?? '';
+        if (method.endsWith('Properties.Get')) return { status: 0, stdout: '(uint32 4,)\n', stderr: '' };
+        if (method.endsWith('Start')) return { status: 0, stdout: JSON.stringify(streams), stderr: '' };
+        return { status: 0, stdout: "('ok',)\n", stderr: '' };
+      },
+      'gst-launch-1.0': (args) => {
+        const location = args.find((a) => a.startsWith('location='));
+        assert.ok(location, 'gst-launch-1.0 writes the requested output path');
+        writeFileSync(location.slice('location='.length), pngHeader(2560, 1440));
+        return { status: 0, stdout: '', stderr: '' };
+      },
+      grim: { status: 0, stdout: '', stderr: 'grim must not run when the portal is available' },
+    },
+    describe: (outDir, rel, meta) => {
+      const size = pngSize(readFileSync(path.join(outDir, rel)));
+      return {
+        path: rel,
+        kind: 'image',
+        mime: 'image/png',
+        bytes: 33,
+        sha256: '0'.repeat(64),
+        target: meta.target,
+        createdAt: '2026-12-21T00:00:00.000Z',
+        tool: meta.tool,
+        toolVersion: meta.toolVersion,
+        width: size.width,
+        height: size.height,
+        jobId: meta.jobId,
+      };
+    },
+  });
+  const result = await captureLinux({ id: 'portal', target: 'linux', mode: 'screenshot', display: 1 }, opts);
+  const art = result.artifacts[0];
+  assert.equal(art.width, 2560, 'manifest width is the PipeWire buffer, not portal size 1280');
+  assert.equal(art.height, 1440, 'manifest height is the PipeWire buffer, not portal size 720');
+  assert.equal(art.tool, 'xdg-desktop-portal');
+  assert.deepEqual(result.tools, { linuxSession: 'wayland', linuxTools: 'gdbus,gst-launch-1.0' });
+  assert.equal(runCalls.some((c) => c.cmd === 'grim'), false, 'portal is tried before the deprecated grim path');
+  const gst = runCalls.find((c) => c.cmd === 'gst-launch-1.0');
+  assert.ok(gst.args.includes('pipewiresrc'));
+  assert.ok(gst.args.includes('path=42'));
+});
+
+test('wayland missing-portal failure names the limit', async (t) => {
+  const noPortal = setup(t, {
+    env: { WAYLAND_DISPLAY: 'wayland-0' },
+    tools: ['gdbus'],
+    routes: {
+      gdbus: {
+        status: 1,
+        stdout: '',
+        stderr: 'GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: org.freedesktop.portal.Desktop',
+      },
+    },
+  });
+  await rejectsWith(
+    captureLinux({ id: 'np', target: 'linux', mode: 'screenshot' }, noPortal.opts),
+    'tool_failed',
+    /xdg-desktop-portal ScreenCast.*no global (window|output) list/,
+  );
 });
 
 test('linux wayland window screenshot finds hyprland clients geometry', async (t) => {

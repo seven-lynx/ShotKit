@@ -11,5 +11,7 @@ test('the local plan doc is well-formed when present', (t) => {
   }
   const text = readFileSync(planUrl, 'utf8');
   assert.match(text, /^# \S/m, "the plan doc opens with a title");
-  assert.ok(text.split(/\r?\n/).some((line) => /^### /.test(line)), "the plan doc names phases");
+  // rundown's plan doc names segments with "## Segment NN: ..." and may also
+  // use "###" sub-headings; either form proves the doc carries structure.
+  assert.ok(text.split(/\r?\n/).some((line) => /^#{2,3} /.test(line)), "the plan doc names phases");
 });

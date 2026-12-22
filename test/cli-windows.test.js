@@ -14,12 +14,15 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { pngSize, webmMeta } from '../src/probe/media.js';
+import { windowsCapturePath } from '../src/backends/windows.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
 const GEOMETRY_FIXTURE = path.join(REPO, 'test', 'fixtures', 'desktop-geometry.ps1');
 const RECT_FIXTURE = path.join(REPO, 'test', 'fixtures', 'window-rect.ps1');
 const CLOSE_FIXTURE = path.join(REPO, 'test', 'fixtures', 'window-close.ps1');
+const MIXED_DPI_ROTATION_FIXTURE = path.join(REPO, 'test', 'fixtures', 'windows-mixed-dpi-rotation.json');
+const CAPTURE_SCRIPT = path.join(REPO, 'src', 'backends', 'windows-capture.ps1');
 
 function tmp() {
   return mkdtempSync(path.join(os.tmpdir(), 'shotkit-win-'));
@@ -108,7 +111,10 @@ function checkWebmArtifact(manifest, outDir, expectedPath, jobId) {
   assert.equal(meta.durationMs, art.durationMs, 'manifest duration is the probed WebM duration');
   assert.equal(meta.width, art.width, 'manifest width is the probed WebM width');
   assert.equal(meta.height, art.height, 'manifest height is the probed WebM height');
-  assert.ok(art.bytes > 5000, 'the WebM carries frames, not an empty container');
+  // A header-only container is a few hundred bytes; a live clip is larger.
+  // Measured on 2026-12-22 with ffmpeg-1013: a mostly white 896x848 notepad
+  // window at 1500ms/8fps is 4560 bytes, so 5000 was a flake, not a frame check.
+  assert.ok(art.bytes > 1000, 'the WebM carries frames, not an empty container');
   return art;
 }
 
@@ -147,7 +153,42 @@ test('req-9: primary display screenshot matches EnumDisplayMonitors geometry und
   assert.equal(art.display, 1, 'manifest records the monitor index');
   assert.match(manifest.tools.windowsBuild, /^\d+\.\d+\.\d+(\.\d+)?$/);
   assert.equal(manifest.tools['capture-api'], 'user32/gdi32');
+  assert.equal(manifest.tools.dpiAwareness, 'per-monitor-v2');
+  assert.equal(manifest.tools['capture-path'], 'gdi-bitblt');
   assert.equal(manifest.job.target, 'windows');
+});
+
+test('PMv2 declaration precedes every measurement and capture call in the windows script', () => {
+  const src = readFileSync(CAPTURE_SCRIPT, 'utf8');
+  const declared = src.indexOf('[Native]::DeclareDpiAwareness()');
+  const setContext = src.indexOf('SetProcessDpiAwarenessContext(new IntPtr(-4))');
+  assert.ok(declared > 0, 'script calls DeclareDpiAwareness');
+  assert.ok(setContext > 0, 'declaration uses DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)');
+  for (const marker of ['[Native]::ListMonitors()', '[Native]::ListWindows()', 'New-FrameBitmap -Kind']) {
+    const at = src.indexOf(marker);
+    assert.ok(at > 0, `script contains ${marker}`);
+    assert.ok(declared < at, `PMv2 declaration precedes ${marker}`);
+  }
+});
+
+test('mixed-DPI/rotation fixture picks the GDI BitBlt fallback and names both constraints', () => {
+  const fx = JSON.parse(readFileSync(MIXED_DPI_ROTATION_FIXTURE, 'utf8'));
+  const plan = windowsCapturePath(fx.outputs, { processes: fx.processes });
+  assert.equal(plan.api, 'gdi-bitblt');
+  assert.equal(plan.fallback, true);
+  assert.equal(plan.dxgiEligible, false);
+  assert.ok(plan.reasons.some((r) => /rotated 90 degrees/.test(r)), `rotation reason: ${plan.reasons}`);
+  assert.ok(plan.reasons.some((r) => /mixed DPI across outputs \(96\/144\)/.test(r)), `mixed-DPI reason: ${plan.reasons}`);
+});
+
+test('uniform unrotated single-DPI outputs are DXGI-eligible and still select bundled GDI', () => {
+  const plan = windowsCapturePath([
+    { display: 1, width: 1920, height: 1080, dpi: 96, rotation: 0, primary: true },
+  ]);
+  assert.equal(plan.dxgiEligible, true);
+  assert.equal(plan.api, 'gdi-bitblt');
+  assert.equal(plan.fallback, true);
+  assert.match(plan.reasons[0], /not bundled/);
 });
 
 test('req-9: a second display index captures that monitor, not the primary by default', (t) => {

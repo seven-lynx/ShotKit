@@ -25,6 +25,52 @@ const RECORD_FPS = 8;
 // unreachable URL or a missing device. Anything else is a tool failure.
 const NOT_THERE = new Set(['window_not_found', 'display_not_found']);
 
+// The DXGI Desktop Duplication constraints from the Windows research brief:
+// one duplication interface per active output, four duplicating processes per
+// session by default, and rotated outputs arrive un-rotated with the image
+// rotated inside the surface. GDI BitBlt under Per-Monitor V2 is the silent
+// capture path that handles mixed DPI and rotation without those constraints,
+// so any output that trips a constraint falls back to it. DXGI Desktop
+// Duplication is not bundled; the plan reports whether the geometry would
+// have been eligible.
+const MAX_DXGI_PROCESSES = 4;
+
+export function windowsCapturePath(outputs, { processes = 1 } = {}) {
+  const list = Array.isArray(outputs) ? outputs : [];
+  const reasons = [];
+  if (list.length === 0) reasons.push('no output geometry reported');
+  const dpis = new Set();
+  for (let i = 0; i < list.length; i += 1) {
+    const o = list[i] ?? {};
+    const label = o.display !== undefined ? `display ${o.display}` : `output ${i + 1}`;
+    const rotation = Number(o.rotation ?? 0);
+    if (!Number.isFinite(rotation) || rotation % 360 !== 0) {
+      reasons.push(`${label} is rotated ${rotation} degrees: DXGI surfaces arrive un-rotated with the image rotated inside`);
+    }
+    if (!(Number(o.width) > 0) || !(Number(o.height) > 0)) {
+      reasons.push(`${label} has no physical-pixel rectangle`);
+    }
+    const dpi = Number(o.dpi);
+    if (!(dpi > 0)) reasons.push(`${label} reports no readable DPI`);
+    else dpis.add(dpi);
+  }
+  if (dpis.size > 1) {
+    const sorted = [...dpis].sort((a, b) => a - b);
+    reasons.push(`mixed DPI across outputs (${sorted.join('/')}): GDI BitBlt under PMv2 reads physical pixels without virtualization`);
+  }
+  if (processes > MAX_DXGI_PROCESSES) {
+    reasons.push(`${processes} duplicating processes exceed the DXGI four-process default limit`);
+  }
+  const dxgiEligible = reasons.length === 0;
+  if (dxgiEligible) reasons.push('DXGI Desktop Duplication is not bundled; GDI BitBlt under PMv2 is the silent capture path');
+  return {
+    api: 'gdi-bitblt',
+    fallback: true,
+    dxgiEligible,
+    reasons,
+  };
+}
+
 function runCapture(args, timeoutMs) {
   const res = spawnSync(
     'powershell.exe',
@@ -81,6 +127,7 @@ export async function captureWindows(job, { outDir, log }) {
   }
 
   const info = runCapture(args, record ? RECORD_TIMEOUT_MS : SCREENSHOT_TIMEOUT_MS);
+  const plan = windowsCapturePath(info.monitors, { processes: 1 });
   const toolVersion = info.osBuild ?? 'unknown';
   const artifact = describeArtifact(outDir, rel, {
     target: 'windows',
@@ -114,6 +161,9 @@ export async function captureWindows(job, { outDir, log }) {
 
   const tools = {
     'capture-api': 'user32/gdi32',
+    'capture-path': plan.api,
+    'dxgi-eligible': plan.dxgiEligible,
+    dpiAwareness: info.dpiAwareness ?? 'unknown',
     windowsBuild: toolVersion,
   };
   if (ffmpeg !== null) tools.ffmpeg = path.basename(path.dirname(ffmpeg));

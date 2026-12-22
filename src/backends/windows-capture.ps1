@@ -1,7 +1,10 @@
 # shotkit windows capture: real Win32 APIs, no third-party binaries.
 # Screenshot: EnumWindows + PrintWindow(PW_RENDERFULLCONTENT) with a screen
 # BitBlt fallback for the window path, EnumDisplayMonitors + screen BitBlt for
-# the display path. DPI-aware so geometry is physical pixels.
+# the display path. Per-Monitor V2 DPI awareness is declared before any
+# measurement, so rectangles and captured pixels are physical pixels; DXGI
+# Desktop Duplication's rotation/mixed-DPI constraints are detected so the
+# backend stays on the GDI BitBlt fallback where those constraints apply.
 # Record: the same target selection captures JPEG frames (screen BitBlt, or
 # PrintWindow with the same BitBlt fallback for a window) and pipes them into
 # the bundled ffmpeg, which encodes VP9 WebM.
@@ -29,6 +32,21 @@ public static class Native {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int left, top, right, bottom; }
 
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct DEVMODE {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+    public ushort dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+    public uint dmFields;
+    public int dmPositionX, dmPositionY;
+    public uint dmDisplayOrientation, dmDisplayFixedOutput;
+    public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+    public ushort dmLogPixels;
+    public uint dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency,
+      dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2,
+      dmPanningWidth, dmPanningHeight;
+  }
+
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
   public struct MONITORINFOEX {
     public uint cbSize;
     public RECT rcMonitor;
@@ -37,7 +55,14 @@ public static class Native {
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
   }
 
-  public struct MonitorEntry { public RECT rect; public string device; public bool primary; }
+  public struct MonitorEntry {
+    public RECT rect;
+    public string device;
+    public bool primary;
+    public IntPtr handle;
+    public int dpi;
+    public int rotation;
+  }
 
   public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
   public delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdc, IntPtr lprcMonitor, IntPtr data);
@@ -51,13 +76,80 @@ public static class Native {
   [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc cb, IntPtr data);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFOEX mi);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll", SetLastError = true)] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+  [DllImport("user32.dll")] public static extern IntPtr GetThreadDpiAwarenessContext();
+  [DllImport("user32.dll")] public static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern uint GetDpiForSystem();
+  [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string deviceName, int modeNum, ref DEVMODE devMode);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
 
   // Held as static fields so the delegates survive the native call.
   private static readonly EnumWindowsProc WindowsCb = CollectWindow;
   private static readonly MonitorEnumProc MonitorCb = CollectMonitor;
+  private static readonly EnumWindowsProc FindMonitorCb = FindMonitorWindow;
   private static readonly List<KeyValuePair<IntPtr, string>> Windows = new List<KeyValuePair<IntPtr, string>>();
   private static readonly List<MonitorEntry> Monitors = new List<MonitorEntry>();
+  private static IntPtr wantMonitor = IntPtr.Zero;
+  private static IntPtr foundHwnd = IntPtr.Zero;
+
+  // Declare Per-Monitor V2 before anything queries a metric or captures:
+  // without it Windows virtualizes geometry to 96-DPI units and stretches
+  // output on mixed-DPI desktops. Returns the awareness now in force.
+  public static string DeclareDpiAwareness() {
+    try {
+      if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return CurrentDpiAwareness();
+    } catch { }
+    string now = CurrentDpiAwareness();
+    if (now != "unaware" && now != "unknown") return now;
+    try {
+      if (SetProcessDPIAware()) return CurrentDpiAwareness();
+    } catch { }
+    return CurrentDpiAwareness();
+  }
+
+  public static string CurrentDpiAwareness() {
+    try {
+      IntPtr ctx = GetThreadDpiAwarenessContext();
+      if (AreDpiAwarenessContextsEqual(ctx, new IntPtr(-4))) return "per-monitor-v2";
+      if (AreDpiAwarenessContextsEqual(ctx, new IntPtr(-3))) return "per-monitor-v1";
+      if (AreDpiAwarenessContextsEqual(ctx, new IntPtr(-2))) return "system";
+      if (AreDpiAwarenessContextsEqual(ctx, new IntPtr(-1))) return "unaware";
+      return "unknown";
+    } catch { return "unknown"; }
+  }
+
+  private static bool FindMonitorWindow(IntPtr hWnd, IntPtr lParam) {
+    if (IsWindowVisible(hWnd)) {
+      if (MonitorFromWindow(hWnd, 2) == wantMonitor) { foundHwnd = hWnd; return false; }
+    }
+    return true;
+  }
+
+  // GetDpiForWindow is the per-monitor-DPI-aware read (GetDpiForMonitor is
+  // documented as not DPI aware); the first visible window on the monitor
+  // supplies its monitor's DPI. A windowless non-primary monitor defaults 96.
+  private static uint DpiForMonitor(IntPtr hMonitor, bool primary) {
+    wantMonitor = hMonitor;
+    foundHwnd = IntPtr.Zero;
+    try {
+      EnumWindows(FindMonitorCb, IntPtr.Zero);
+      if (foundHwnd != IntPtr.Zero) return GetDpiForWindow(foundHwnd);
+      if (primary) return GetDpiForSystem();
+    } catch { }
+    return 96;
+  }
+
+  public static int RotationForDevice(string device) {
+    if (string.IsNullOrEmpty(device)) return 0;
+    try {
+      DEVMODE dm = new DEVMODE();
+      dm.dmSize = (ushort)Marshal.SizeOf(typeof(DEVMODE));
+      if (EnumDisplaySettingsW(device, -1, ref dm)) return (int)dm.dmDisplayOrientation * 90;
+    } catch { }
+    return 0;
+  }
 
   private static bool CollectWindow(IntPtr hWnd, IntPtr lParam) {
     if (IsWindowVisible(hWnd)) {
@@ -79,6 +171,7 @@ public static class Native {
     e.rect = (RECT)Marshal.PtrToStructure(lprcMonitor, typeof(RECT));
     e.device = "";
     e.primary = false;
+    e.handle = hMonitor;
     MONITORINFOEX mi = new MONITORINFOEX();
     mi.cbSize = (uint)Marshal.SizeOf(typeof(MONITORINFOEX));
     if (GetMonitorInfo(hMonitor, ref mi)) {
@@ -110,6 +203,8 @@ public static class Native {
           e.rect.right - e.rect.left == cx && e.rect.bottom - e.rect.top == cy) {
         e.primary = true;
       }
+      e.dpi = (int)DpiForMonitor(e.handle, e.primary);
+      e.rotation = RotationForDevice(e.device);
       ordered.Add(e);
     }
     ordered.Sort((a, b) => {
@@ -154,7 +249,8 @@ function New-FrameBitmap {
   return [pscustomobject]@{ Bitmap = $bmp; Fallback = $fallback }
 }
 
-try { [Native]::SetProcessDPIAware() | Out-Null } catch { }
+$dpiAwareness = 'unknown'
+try { $dpiAwareness = [Native]::DeclareDpiAwareness() } catch { }
 
 try {
   if ($Mode -ne 'screenshot' -and $Mode -ne 'record') {
@@ -162,11 +258,33 @@ try {
   }
 
   $warnings = @()
+  if ($dpiAwareness -ne 'per-monitor-v2') {
+    $warnings += "DPI awareness is $dpiAwareness, not per-monitor-v2; screen metrics may be virtualized"
+  }
   $kind = ''
   $targetHwnd = [IntPtr]::Zero
   $title = ''
   $displayIndex = $null
   $hwndOut = $null
+
+  # Enumerated once for both paths: the window path reports the monitor table
+  # too, and the display path indexes it 1-based in the sorted order.
+  $monitors = [Native]::ListMonitors()
+  $monitorList = @()
+  for ($mi = 0; $mi -lt $monitors.Length; $mi += 1) {
+    $mo = $monitors[$mi]
+    $monitorList += [pscustomobject]@{
+      display  = $mi + 1
+      x        = $mo.rect.left
+      y        = $mo.rect.top
+      width    = $mo.rect.right - $mo.rect.left
+      height   = $mo.rect.bottom - $mo.rect.top
+      dpi      = $mo.dpi
+      rotation = $mo.rotation
+      primary  = [bool]$mo.primary
+      device   = $mo.device
+    }
+  }
 
   if ($Window -ne '') {
     # Window path: topmost visible window whose title contains the match.
@@ -191,7 +309,6 @@ try {
     $hwndOut = [int64]$hit.Key
   } else {
     # Display path: 1-based monitor index, BitBlt of that monitor's area.
-    $monitors = [Native]::ListMonitors()
     if ($Display -lt 1 -or $Display -gt $monitors.Length) {
       Fail 'display_not_found' "display $Display does not exist ($($monitors.Length) monitor(s) attached)"
     }
@@ -226,6 +343,8 @@ try {
       width   = $w
       height  = $h
       display = $displayIndex
+      dpiAwareness = $dpiAwareness
+      monitors = $monitorList
     }
   } else {
     if ($DurationMs -lt 1) { Fail 'bad_duration' 'record duration must be positive' }
@@ -315,6 +434,8 @@ try {
       display = $displayIndex
       frames  = $frameCount
       fps     = $Fps
+      dpiAwareness = $dpiAwareness
+      monitors = $monitorList
     }
   }
 

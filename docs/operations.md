@@ -67,6 +67,51 @@ rolled back, and how errors are reported.
   before posting.
 - Security problems go through the private route in [SECURITY.md](../SECURITY.md).
 
+## Deterministic image output
+
+- PNG has no canonical byte sequence: encoders choose filters, zlib streams, and
+  metadata. ShotKit therefore re-encodes every screenshot PNG deterministically
+  (filter `none`, zlib level 6, single sRGB chunk, interlace off, 8192-byte IDAT
+  chunks) before hashing it, so two runs over the same pixels give equal bytes.
+- The PNG metadata policy is an allowlist: required image chunks plus one sRGB
+  declaration survive; `tIME`, `eXIf`, `tEXt`/`iTXt`/`zTXt`, and every other
+  ancillary chunk are stripped. `pHYs` is omitted unless an explicit DPI is
+  requested (96 dpi is written as 3780 pixels/metre on both axes); DPI is never
+  inherited from the OS.
+- Every image artifact records its encoder stack and options in the manifest
+  (`artifact.encoding`, mirrored under `tools.encoders`): for PNG that is the
+  Node zlib version with the pinned options above.
+- WebP also has no canonical bytes and changes lossless output between libwebp
+  releases. The default WebP profile is lossless on libwebp >= 1.6.0 with
+  `-lossless -z 6 -exact -metadata none`: lossless encoding is pinned, `-exact`
+  preserves RGB under fully transparent RGBA pixels, metadata is `none`, and
+  threading stays single-threaded. Lossy WebP is opt-in only with an explicit
+  quality (`-preset text -q <0-100> -m 6 -metadata none`); it is never used for
+  golden pixel fixtures. WebP has no standard density chunk, so intended DPI is
+  stored in the manifest (`artifact.encoding.options.dpi`) and never embedded.
+- When a timestamp would otherwise be embedded, use `SOURCE_DATE_EPOCH`; the
+  deterministic PNG path embeds no wall-clock value at all.
+
+## Recording defaults
+
+- The default recording profile is MP4 with libx264: `-preset veryfast` for live
+  capture (`medium` for post-encode), CRF 23, `yuv420p`, 30 fps, and `-g 60`.
+  The profile and its arguments are defined once in `src/bundle.js`
+  (`recordingProfile`, `recordingFfmpegArgs`) and recorded in the manifest.
+- Deterministic bytes: the profile adds `-fflags +bitexact -flags:v +bitexact`,
+  `-map_metadata -1 -map_chapters -1 -write_tmcd 0`, `-movflags +faststart`,
+  explicit bt709 color parameters (`colorprim=bt709:transfer=bt709:colormatrix=bt709`,
+  `-colorspace bt709 -color_range tv`), and a pinned `-threads` count. Hashes
+  change when the thread count changes, so two identical encodes only hash equal
+  with the encoder version, thread count, and options pinned.
+- Hardware encoders are an opt-in fallback, never the default: on the topic 3
+  benchmark (a 6 s 1080p30 UI clip, 2026-12-22) NVENC p5 (`-rc vbr -cq 30`)
+  produced 185.8 KB at 53.4 dB PSNR versus libx264 medium CRF 23 at 127.6 KB
+  and 54.6 dB — about 46% more bytes for slightly lower measured quality. Choose
+  NVENC/QSV only when software capture cannot hold real time on that host.
+- GIF is not a recording default: the same 1080p30 clip was 1451.1 KB (about
+  11x the libx264 file) and 8-bit indexed, so keep GIF as an optional embed only.
+
 ## Release checks
 
 - `npm run release` builds `dist/shotkit-<version>-windows.zip` and
