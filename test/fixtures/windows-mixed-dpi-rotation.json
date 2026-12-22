@@ -1,0 +1,27 @@
+{
+  "processes": 1,
+  "outputs": [
+    {
+      "display": 1,
+      "x": 0,
+      "y": 0,
+      "width": 2560,
+      "height": 1440,
+      "dpi": 144,
+      "rotation": 0,
+      "primary": true,
+      "device": "\\\\.\\DISPLAY1"
+    },
+    {
+      "display": 2,
+      "x": -1920,
+      "y": 0,
+      "width": 1080,
+      "height": 1920,
+      "dpi": 96,
+      "rotation": 90,
+      "primary": false,
+      "device": "\\\\.\\DISPLAY2"
+    }
+  ]
+}

@@ -7,9 +7,10 @@ public static class Gm {
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
   [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
 }
 "@
-try { [Gm]::SetProcessDPIAware() | Out-Null } catch { }
+try { [Gm]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null } catch { try { [Gm]::SetProcessDPIAware() | Out-Null } catch { } }
 $cx = [Gm]::GetSystemMetrics(0)
 $cy = [Gm]::GetSystemMetrics(1)
 $count = [Gm]::GetSystemMetrics(80)
