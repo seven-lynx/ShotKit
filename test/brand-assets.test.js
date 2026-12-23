@@ -23,6 +23,7 @@ function pngSize(buffer) {
 
 test('brand sources exist with the documented palette', () => {
   for (const file of [
+    'docs/branding/mark.svg',
     'docs/branding/logo.svg',
     'docs/branding/favicon.svg',
     'docs/branding/README.md',
@@ -30,8 +31,10 @@ test('brand sources exist with the documented palette', () => {
   ]) {
     assert.ok(existsSync(path.join(REPO, file)), `${file} exists`);
   }
+  const mark = readFileSync(path.join(REPO, 'docs/branding/mark.svg'), 'utf8');
+  assert.match(mark, /<svg[^>]+viewBox="0 0 512 512"/);
   const logo = readFileSync(path.join(REPO, 'docs/branding/logo.svg'), 'utf8');
-  assert.match(logo, /<svg[^>]+viewBox="0 0 256 256"/);
+  assert.match(logo, /<svg[^>]+viewBox="0 0 680 160"/);
   const favicon = readFileSync(path.join(REPO, 'docs/branding/favicon.svg'), 'utf8');
   assert.match(favicon, /viewBox="0 0 32 32"/);
   const readme = readFileSync(path.join(REPO, 'docs/branding/README.md'), 'utf8');
@@ -101,6 +104,7 @@ test('the release archive carries the icon and branding sources', () => {
   for (const rel of [
     'assets/icon/shotkit.png',
     'assets/icon/shotkit.ico',
+    'docs/branding/mark.svg',
     'docs/branding/logo.svg',
     'docs/branding/favicon.svg',
     'docs/branding/README.md',

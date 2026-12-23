@@ -1,8 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="ShotKit">
-  <rect width="256" height="256" rx="56" fill="#0F172A"/>
-  <rect x="44" y="70" width="168" height="124" rx="24" fill="none" stroke="#F8FAFC" stroke-width="12"/>
-  <rect x="108" y="48" width="40" height="22" rx="8" fill="#F8FAFC"/>
-  <circle cx="128" cy="132" r="34" fill="none" stroke="#22D3EE" stroke-width="12"/>
-  <circle cx="128" cy="132" r="12" fill="#FBBF24"/>
-  <circle cx="186" cy="92" r="6" fill="#22D3EE"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="160" viewBox="0 0 680 160" role="img" aria-labelledby="sk-logo-title sk-logo-desc">
+  <title id="sk-logo-title">ShotKit</title>
+  <desc id="sk-logo-desc">ShotKit camera viewfinder mark and horizontal wordmark lockup.</desc>
+  <g transform="translate(8, 8) scale(0.28125)">
+    <rect x="24" y="24" width="464" height="464" rx="108" fill="#0F172A"/>
+    <rect x="216" y="102" width="80" height="44" rx="14" fill="#F8FAFC"/>
+    <rect x="96" y="144" width="320" height="236" rx="46" fill="none" stroke="#F8FAFC" stroke-width="24"/>
+    <circle cx="256" cy="262" r="66" fill="none" stroke="#22D3EE" stroke-width="24"/>
+    <circle cx="256" cy="262" r="24" fill="#FBBF24"/>
+    <circle cx="366" cy="188" r="13" fill="#22D3EE"/>
+  </g>
+  <text x="176" y="92" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="68" font-weight="800" letter-spacing="-1.4" fill="#0F172A">Shot<tspan fill="#0E7490">Kit</tspan></text>
+  <text x="178" y="128" font-family="'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="15" font-weight="600" letter-spacing="1.8" fill="#334155">WEB · ANDROID · WINDOWS · LINUX CAPTURE CLI</text>
 </svg>
