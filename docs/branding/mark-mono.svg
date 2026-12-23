@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="sk-mono-title sk-mono-desc">
+  <title id="sk-mono-title">ShotKit monochrome mark</title>
+  <desc id="sk-mono-desc">Single-ink camera viewfinder frame with top prism housing, concentric shutter ring, center capture dot, and top-right tally dot.</desc>
+  <!-- Top Viewfinder Prism Housing -->
+  <rect x="216" y="102" width="80" height="44" rx="14" fill="currentColor"/>
+  <!-- Outer Viewfinder Frame -->
+  <rect x="96" y="144" width="320" height="236" rx="46" fill="none" stroke="currentColor" stroke-width="24"/>
+  <!-- Concentric Shutter Ring -->
+  <circle cx="256" cy="262" r="66" fill="none" stroke="currentColor" stroke-width="24"/>
+  <!-- Center Capture Core Dot -->
+  <circle cx="256" cy="262" r="24" fill="currentColor"/>
+  <!-- Top-Right Recording Tally Dot -->
+  <circle cx="366" cy="188" r="13" fill="currentColor"/>
+</svg>

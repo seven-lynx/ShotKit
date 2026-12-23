@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="ShotKit social preview">
+  <rect width="1200" height="630" fill="#0F172A"/>
+  <!-- Outer frame & top status bar pills -->
+  <rect x="44" y="44" width="1112" height="542" rx="22" fill="#131E35" stroke="#1E293B" stroke-width="3"/>
+  <rect x="492" y="132" width="56" height="12" rx="6" fill="#22D3EE"/>
+  <rect x="558" y="132" width="56" height="12" rx="6" fill="#FBBF24"/>
+  <rect x="624" y="132" width="56" height="12" rx="6" fill="#F8FAFC"/>
+  <rect x="690" y="132" width="56" height="12" rx="6" fill="#334155"/>
+  <!-- Left Mark (scaled to 380x380) -->
+  <g transform="translate(86, 125) scale(0.7421875)">
+    <rect x="24" y="24" width="464" height="464" rx="108" fill="#0F172A" stroke="#22D3EE" stroke-width="6"/>
+    <rect x="216" y="102" width="80" height="44" rx="14" fill="#F8FAFC"/>
+    <rect x="96" y="144" width="320" height="236" rx="46" fill="none" stroke="#F8FAFC" stroke-width="24"/>
+    <circle cx="256" cy="262" r="66" fill="none" stroke="#22D3EE" stroke-width="24"/>
+    <circle cx="256" cy="262" r="24" fill="#FBBF24"/>
+    <circle cx="366" cy="188" r="13" fill="#22D3EE"/>
+  </g>
+  <!-- Right Typography -->
+  <text x="488" y="248" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="92" font-weight="800" letter-spacing="-1.6" fill="#F8FAFC">Shot<tspan fill="#22D3EE">Kit</tspan></text>
+  <text x="492" y="304" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#FBBF24">Local-first screenshot &amp; short-recording CLI.</text>
+  <text x="492" y="364" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="24.5" font-weight="500" fill="#CBD5E1">Capture web pages, Android devices, and Windows or</text>
+  <text x="492" y="402" font-family="'Segoe UI', Inter, Arial, sans-serif" font-size="24.5" font-weight="500" fill="#CBD5E1">Linux desktops with one contract and one JSON manifest.</text>
+  <text x="492" y="478" font-family="Consolas, 'Cascadia Mono', monospace" font-size="16" font-weight="600" letter-spacing="1.2" fill="#22D3EE">WEB · ANDROID · WINDOWS · LINUX · SHA-256 MANIFEST</text>
+</svg>

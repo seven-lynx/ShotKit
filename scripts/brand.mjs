@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Render the brand mark to PNG and a multi-size Windows ICO using the bundled
-// Playwright Chromium. Run after editing docs/branding/logo.svg.
+// Playwright Chromium. Run after editing docs/branding/mark.svg.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SVG = path.join(ROOT, 'docs', 'branding', 'logo.svg');
+const SVG = path.join(ROOT, 'docs', 'branding', 'mark.svg');
 const ICON_DIR = path.join(ROOT, 'assets', 'icon');
 export const ICO_SIZES = [16, 32, 48, 64, 128, 256];
 export const PNG_SIZE = 512;
