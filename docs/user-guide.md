@@ -33,9 +33,9 @@ manifest describing them (README.md:1-5).
   capture) behind one contract and making failures explicit, so one command produces
   trusted files (README.md:7-8).
 - Targets: `web` (bundled Playwright Chromium), `android` (bundled adb), `windows`
-  (native Win32/GDI capture), `linux` (session X11/Wayland helpers) (README.md:16).
+  (native Win32/GDI capture), `linux` (session X11/Wayland helpers) (README.md:34).
 - Modes: `screenshot` (PNG) or `record` (WebM on web/windows/linux, MP4 on Android)
-  (README.md:16).
+  (README.md:34).
 
 Not goals (docs/plan.md:5-11): no live streaming or hosted upload, no editor or
 annotation or OCR or diff, no custom capture engine, no GUI in v1, no general RPA
