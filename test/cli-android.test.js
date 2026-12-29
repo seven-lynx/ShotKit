@@ -20,6 +20,7 @@ import {
   pngIsUniform,
   screencapCommand,
 } from '../src/backends/android.js';
+import { deviceSkipReason } from './helpers/device.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
@@ -114,9 +115,9 @@ for (let attempt = 0; attempt < 4 && !SERIAL && !SKIP_DEVICE; attempt += 1) {
   SERIAL = process.env.SHOTKIT_TEST_SERIAL ?? connectedSerial();
   if (!SERIAL) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
 }
-if (!SKIP_DEVICE) {
-  assert.ok(SERIAL, `a device must be attached for the android checks (adb devices: none in state "device")`);
-}
+// A missing phone skips the two device cases below; the parsing tests run
+// everywhere, and the no_device contract needs no phone at all.
+const NO_DEVICE = deviceSkipReason(SERIAL);
 
 function pngBytes(width, height, pixelAt) {
   const chunk = (type, data) => {
@@ -184,8 +185,8 @@ test('android uniform blank frames are flagged as FLAG_SECURE omissions, not fai
 });
 
 test('req-3: android screenshot writes PNG + manifest with the serial within 20s', async (t) => {
-  if (!SERIAL) {
-    t.skip('SHOTKIT_SKIP_DEVICE_TESTS=1 and no Android device is attached');
+  if (NO_DEVICE) {
+    t.skip(NO_DEVICE);
     return;
   }
   const res = await capture({ id: 'phone', target: 'android', mode: 'screenshot', device: SERIAL });
@@ -208,8 +209,8 @@ test('req-3: android screenshot writes PNG + manifest with the serial within 20s
 });
 
 test('req-4: android record writes playable MP4 within 2s of the requested duration under 35s', async (t) => {
-  if (!SERIAL) {
-    t.skip('SHOTKIT_SKIP_DEVICE_TESTS=1 and no Android device is attached');
+  if (NO_DEVICE) {
+    t.skip(NO_DEVICE);
     return;
   }
   const stopMotion = startScreenMotion(SERIAL);
