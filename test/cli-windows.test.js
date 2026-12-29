@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 import { pngSize, webmMeta } from '../src/probe/media.js';
 import { windowsCapturePath } from '../src/backends/windows.js';
+import { desktopSkipReason } from './helpers/desktop.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
@@ -71,24 +72,29 @@ function windowRect(titleMatch) {
   return JSON.parse(fixture(RECT_FIXTURE, ['-TitleMatch', titleMatch]).stdout.trim());
 }
 
-// Skip the live-desktop cases when there is no window station to capture
-// (service session, headless CI): the contract says nothing about those.
-// Probed lazily so importing this module runs no process.
+// Skip the live-desktop cases when the session cannot capture (service
+// session, headless CI, disconnected desktop): the contract says nothing
+// about those. A live desktop returns no reason, so the assertions below
+// still run and a real regression still fails. Probed lazily so importing
+// this module runs no process.
 let desktopProbe;
-function hasDesktop() {
-  if (desktopProbe === undefined) {
+let desktopProbed = false;
+function liveDesktopReason() {
+  if (!desktopProbed) {
+    desktopProbed = true;
     try {
-      desktopProbe = process.platform === 'win32' && geometry().shell === true;
+      desktopProbe = geometry();
     } catch {
-      desktopProbe = false;
+      desktopProbe = undefined;
     }
   }
-  return desktopProbe;
+  return desktopSkipReason(desktopProbe);
 }
 
 function skipIfNoDesktop(t) {
-  if (hasDesktop()) return false;
-  t.skip(process.platform === 'win32' ? 'no interactive desktop session on this host' : 'windows capture needs a Windows host');
+  const reason = liveDesktopReason();
+  if (!reason) return false;
+  t.skip(reason);
   return true;
 }
 

@@ -44,11 +44,12 @@ test('ci.yml installs, bundles, builds the archive, and runs tests plus release 
 test('device-dependent tests honor SHOTKIT_SKIP_DEVICE_TESTS without weakening the local suite', () => {
   const android = readFileSync(ANDROID, 'utf8');
   assert.match(android, /process\.env\.SHOTKIT_SKIP_DEVICE_TESTS === '1'/);
-  assert.match(android, /if \(!SKIP_DEVICE\) \{\s*assert\.ok\(SERIAL/);
-  assert.match(android, /t\.skip\('SHOTKIT_SKIP_DEVICE_TESTS=1 and no Android device is attached'\)/);
+  assert.match(android, /const NO_DEVICE = deviceSkipReason\(SERIAL\)/);
+  assert.match(android, /if \(NO_DEVICE\) \{\s*t\.skip\(NO_DEVICE\)/, 'both device cases skip with the stated reason');
+  assert.doesNotMatch(android, /^assert\.ok\(SERIAL/m, 'a missing phone must not fail the file at load');
   const demo = readFileSync(DEMO, 'utf8');
-  assert.match(demo, /process\.env\.SHOTKIT_SKIP_DEVICE_TESTS === '1'/);
-  assert.match(demo, /if \(!serial && process\.env\.SHOTKIT_SKIP_DEVICE_TESTS === '1'\)/);
+  assert.match(demo, /const skip = deviceSkipReason\(serial\)/);
+  assert.match(demo, /if \(skip\) \{\s*t\.skip\(skip\)/);
 });
 
 test('the existing badges workflow stays in place', () => {
