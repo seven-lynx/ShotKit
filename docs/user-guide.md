@@ -44,7 +44,9 @@ checkout.
 
 - Repository URL: https://github.com/seven-lynx/shotkit (git remote, quoted below).
 - License: MIT, Copyright (c) 2026 seven-lynx (LICENSE).
-- Current version: `0.0.0`, private and unreleased; no release tag exists
+- Current version: `1.0.0`, tagged `v1.0.0` and published with the Windows archive
+  and `SHA256SUMS.txt`; see
+  [docs/releases/1.0.0.md](releases/1.0.0.md) for install steps and caveats
   (package.json `"version"`).
 
 ```
@@ -74,6 +76,15 @@ npm test         # contract + real-capture checks
 `npm run bundle` runs scripts/bundle.mjs, which installs pinned Chromium into
 `vendor/browsers` and copies pinned adb (`adb.exe`, `AdbWinApi.dll`,
 `AdbWinUsbApi.dll`) into `vendor/platform-tools` (scripts/bundle.mjs:1-5, 60-80).
+
+Install from the release (Windows, no toolchain build): download
+`shotkit-1.0.0-windows.zip` and `SHA256SUMS.txt` from the
+[v1.0.0 release page](https://github.com/seven-lynx/shotkit/releases/tag/v1.0.0),
+verify the archive checksum against `SHA256SUMS.txt`, extract it, and run
+`node shotkit-1.0.0\src\cli.js`. The archive carries Playwright Chromium, ffmpeg,
+and adb, so `npm install` and `npm run bundle` are not needed; the archive is
+unsigned, and the release page publishes the checksums for that reason
+(docs/releases/1.0.0.md).
 
 Offline behavior: after `npm install` and `npm run bundle`, captures run offline. A
 missing bundle is a documented `tool_failed` error, never a silent download
@@ -382,8 +393,9 @@ only the one JSON object (src/cli.js:108, 196-200). There is no separate log fil
   unverified.
 - Cleanup or uninstall: remove the output directory to delete artifacts; there is no
   central state or uninstaller (docs/plan.md:18-20).
-- Version caveat: package.json is `0.0.0` and there is no release tag, so the CI
-  action's `version: latest` path is unverified against a published release.
+- Version caveat: package.json is `1.0.0` and `v1.0.0` is published, so the CI
+  action's `version: latest` path has a release to resolve. It has not been
+  exercised in a workflow run from this checkout (docs/releases/1.0.0.md).
 
 ## 11. For skill authors
 
@@ -411,7 +423,7 @@ only the one JSON object (src/cli.js:108, 196-200). There is no separate log fil
 | Node >= 22 required | package.json `"engines": {"node": ">=22"}` |
 | Only dep is playwright-core 1.66.1 | package.json `"dependencies"` |
 | MIT license, 2026 seven-lynx | LICENSE |
-| Version 0.0.0, private, no release tag | package.json `"version"`, `git remote -v` + no tag |
+| Version 1.0.0, tag v1.0.0 with release assets | package.json `"version"`, `git tag -l`, `gh release view v1.0.0 --json assets` |
 | run syntax + flags | src/cli.js:30-53 |
 | recipe syntax + flags | src/cli.js:58-87 |
 | Exit codes 0/1/2 | src/cli.js:4-8 (comment), :201 (`ok?0:1`), :209 (`return 2`) |
@@ -442,5 +454,5 @@ only the one JSON object (src/cli.js:108, 196-200). There is no separate log fil
 Unverified items: live Windows and Linux desktop capture, live Android capture
 (exact artifact outputs traced to source and tests, not re-run in this checkout); a
 macOS capture backend (does not exist); the CI `version: latest` release-download
-path (no release tag yet); live Linux X11/Wayland capture (marked unverified in the
-plan itself).
+path (a published v1.0.0 release exists, but no workflow run has downloaded it);
+live Linux X11/Wayland capture (marked unverified in the plan itself).
