@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { assetNames, compareAssets, tagFor } from '../scripts/verify-release-object.mjs';
+import { assetNames, compareAssets, remoteTagCommit, tagFor } from '../scripts/verify-release-object.mjs';
 
 const SHA = 'd72fa9a54cffa28cf983f06784078579d5f81fdbddcbb593f8961d266ff3f17f';
 
@@ -18,6 +18,20 @@ const both = () => [
 test('the tag and asset names follow the declared version', () => {
   assert.equal(tagFor('1.0.0'), 'v1.0.0');
   assert.deepEqual(assetNames('1.0.0'), ['shotkit-1.0.0-windows.zip', 'SHA256SUMS.txt']);
+});
+
+test('an annotated tag compares on its peeled commit, not its tag object', () => {
+  const tagObject = '1'.repeat(40);
+  const commit = '8be33dd'.padEnd(40, '0');
+  const lines = [`${tagObject}\trefs/tags/v1.0.0`, `${commit}\trefs/tags/v1.0.0^{}`];
+  assert.equal(remoteTagCommit({ tag: 'v1.0.0', lines }), commit);
+  assert.equal(remoteTagCommit({ tag: 'v1.0.0', lines: [lines[0]] }), tagObject, 'a lightweight tag is its commit');
+  assert.equal(remoteTagCommit({ tag: 'v1.0.0', lines: [] }), '');
+  assert.equal(
+    remoteTagCommit({ tag: 'v1.0.0', lines: [`${commit}\trefs/tags/v0.9.0`] }),
+    '',
+    'another tag is not this tag',
+  );
 });
 
 test('a page with the archive, its matching digest, and the checksums passes', () => {

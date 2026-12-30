@@ -20,6 +20,27 @@ export function tagFor(version) {
   return `v${version}`;
 }
 
+/**
+ * The commit a tag names on origin, from `git ls-remote --tags` lines.
+ *
+ * An annotated tag is listed twice - the tag object, then `refs/tags/<tag>^{}`
+ * peeled to the commit - and only the peeled line is comparable with
+ * `git rev-parse refs/tags/<tag>^{commit}` locally. A lightweight tag is listed
+ * once, and that line is already the commit. Returns `''` when the tag is absent.
+ */
+export function remoteTagCommit({ tag, lines = [] }) {
+  const rows = lines
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .map((line) => {
+      const [sha, ref] = line.split(/\s+/);
+      return { sha, ref };
+    });
+  const peeled = rows.find((row) => row.ref === `refs/tags/${tag}^{}`);
+  const plain = rows.find((row) => row.ref === `refs/tags/${tag}`);
+  return peeled?.sha ?? plain?.sha ?? '';
+}
+
 /** The two asset names docs/releases/<version>.md names, in upload order. */
 export function assetNames(version) {
   return [`shotkit-${version}-windows.zip`, 'SHA256SUMS.txt'];
@@ -125,20 +146,20 @@ function main() {
 
   let localSha;
   try {
-    localSha = run('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`]);
+    // `refs/tags/<tag>` alone is the annotated tag object; the commit is what origin
+    // peels to, and the only thing the two sides can be compared on.
+    localSha = run('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`]);
   } catch {
     throw new Error(`local tag ${tag} is missing; tag the release commit before publishing`);
   }
   process.stdout.write(`verify-release-object: tag ${tag} -> ${localSha.slice(0, 7)}\n`);
 
   const remote = run('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`]);
-  const remoteLines = remote.split(/\r?\n/).filter(Boolean);
-  if (remoteLines.length === 0) {
+  const remoteSha = remoteTagCommit({ tag, lines: remote.split(/\r?\n/) });
+  if (remoteSha === '') {
     throw new Error(`tag ${tag} is not on origin; push it before publishing`);
   }
-  const peeled = remoteLines.find((line) => line.includes(`${tag}^{}`));
-  const remoteSha = (peeled ?? remoteLines[0]).split(/\s+/)[0];
-  if (!remoteSha.startsWith(localSha)) {
+  if (remoteSha !== localSha) {
     throw new Error(`origin tag ${tag} is ${remoteSha.slice(0, 7)}, local is ${localSha.slice(0, 7)}`);
   }
   process.stdout.write(`verify-release-object: origin tag ${tag} -> ${remoteSha.slice(0, 7)}\n`);
