@@ -14,7 +14,10 @@ import { buildRecipe, RECIPE_NAMES } from './recipes.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'src', 'cli.js');
-const SERVER_INFO = { name: 'shotkit', version: '0.0.0' };
+// The advertised version is the package's own, read at startup, so a client that
+// connects to a release is told that release's version and never a stale literal.
+const PKG = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const SERVER_INFO = { name: 'shotkit', version: PKG.version };
 const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const INSTRUCTIONS =
   'ShotKit captures web pages, Android devices, and desktop windows/displays into a local ' +

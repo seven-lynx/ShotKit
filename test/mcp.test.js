@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -91,6 +91,12 @@ test('MCP initialize and tools/list describe the three wrapper tools', async () 
     });
     assert.equal(init.result.protocolVersion, '2024-11-05');
     assert.equal(init.result.serverInfo.name, 'shotkit');
+    const pkg = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+    assert.equal(
+      init.result.serverInfo.version,
+      pkg.version,
+      'serverInfo.version is the package.json version, not a literal',
+    );
     assert.deepEqual(init.result.capabilities, { tools: {} });
     srv.notify('notifications/initialized', {});
 
