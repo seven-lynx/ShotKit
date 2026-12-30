@@ -121,3 +121,24 @@ rolled back, and how errors are reported.
   output.
 - `node scripts/notices.mjs --check` proves `THIRD_PARTY_NOTICES.md` matches the
   pinned bundled tools and their license sources.
+
+## Publishing a release
+
+The release object is three things that must agree: a git tag, a GitHub release
+page, and the two assets the notes name. The version comes from `package.json`;
+`v1.0.0` is the tag for 1.0.0.
+
+1. Build and verify the archive from the commit to be tagged:
+   `npm run release`, then `node scripts/verify-release.mjs`.
+2. Tag it and create the page from the notes: on a clean branch that carries the
+   release commit, `rundown release cut --push --notes-file docs/releases/<version>.md`
+   tags `v<version>`, pushes the tag, and opens the release with those notes.
+3. Attach the archive and checksums:
+   `gh release upload v<version> dist/shotkit-<version>-windows.zip dist/SHA256SUMS.txt`
+4. Prove the object is complete: `node scripts/verify-release-object.mjs`. It
+   fails while the tag, the page, either asset, or the published archive digest
+   disagrees with `dist/SHA256SUMS.txt`, and prints the digest it compared.
+
+A release page without the archive is not a release: the install section of the
+notes tells a reader to download two files, so both are uploaded in the same
+sitting as the tag.
