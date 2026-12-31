@@ -364,3 +364,50 @@ test('MCP shotkit_manifest summarizes every artifact field the schema names', as
     await srv.close();
   }
 });
+
+// failureManifest always writes `target`, and a document the CLI could not parse has
+// no job to name, so the value is undefined and JSON drops it on the wire. The
+// schema allows target only as one of its four targets.
+const ERROR_PROPERTIES = Object.keys(SCHEMA.properties.error.oneOf[1].properties);
+const ERROR_TARGETS = SCHEMA.properties.error.oneOf[1].properties.target.enum;
+
+test('MCP shotkit_manifest drops an error target the schema has no value for', async () => {
+  const outDir = tmp();
+  const cli = spawn(process.execPath, [path.join(REPO, 'src', 'cli.js'), 'run', '--job', path.join(tmp(), 'jobs.json'), '--out', outDir, '--json'], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stdout = '';
+  cli.stdout.setEncoding('utf8');
+  cli.stdout.on('data', (chunk) => { stdout += chunk; });
+  const exit = await new Promise((resolve) => cli.once('close', resolve));
+  assert.equal(exit, 2, 'a job file that does not exist is a usage error');
+  const usage = JSON.parse(stdout);
+  assert.equal(usage.error.code, 'usage');
+  assert.equal('target' in usage.error, false, 'the CLI writes no target here, and JSON keeps the key with no value');
+
+  writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(usage)}\n`);
+  const srv = startServer();
+  try {
+    const read = await srv.request('tools/call', { name: 'shotkit_manifest', arguments: { out: outDir } });
+    const summary = parseToolContent(read.result);
+    assert.equal(read.result.isError, true);
+    const required = SCHEMA.properties.error.oneOf[1].required.slice().sort();
+    assert.deepEqual(Object.keys(summary.error).sort(), required, 'the summary carries every key the schema requires and no other');
+    for (const [key, value] of Object.entries(summary.error)) {
+      assert.notEqual(value, undefined, `summary error keeps no undefined ${key}`);
+    }
+    if ('target' in summary.error) assert.ok(ERROR_TARGETS.includes(summary.error.target));
+
+    const withTarget = tmp();
+    writeFileSync(path.join(withTarget, 'manifest.json'), `${JSON.stringify({
+      schemaVersion: 1,
+      ok: false,
+      artifacts: [],
+      warnings: [],
+      error: { code: 'target_unreachable', message: 'the page did not answer', target: 'web' },
+      tools: {},
+    })}\n`);
+    const kept = await srv.request('tools/call', { name: 'shotkit_manifest', arguments: { out: withTarget } });
+    assert.equal(parseToolContent(kept.result).error.target, 'web', 'a target the schema names survives');
+  } finally {
+    await srv.close();
+  }
+});

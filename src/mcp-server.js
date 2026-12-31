@@ -196,6 +196,23 @@ function recipeTool(args = {}) {
   }
 }
 
+// The schema allows three keys under error, and `target` only as one of the four
+// targets. A failure the CLI wrote without a job carries no target at all, so the
+// key is left out rather than handed on with a value JSON drops.
+const ERROR_FIELDS = Object.keys(MANIFEST_SCHEMA.properties.error.oneOf[1].properties);
+const ERROR_TARGETS = MANIFEST_SCHEMA.properties.error.oneOf[1].properties.target.enum;
+
+function errorSummary(error) {
+  if (error === null || typeof error !== 'object') return null;
+  const summary = {};
+  for (const field of ERROR_FIELDS) {
+    if (error[field] === undefined) continue;
+    if (field === 'target' && !ERROR_TARGETS.includes(error[field])) continue;
+    summary[field] = error[field];
+  }
+  return summary;
+}
+
 // One artifact, projected onto the properties the schema's artifact definition
 // names. A field the artifact does not carry is left out rather than written as
 // undefined, so an image keeps width and height and a web still keeps no window.
@@ -229,7 +246,7 @@ function manifestTool(args = {}, { cwd = process.cwd() } = {}) {
       ok: manifest.ok,
       artifacts: manifest.artifacts.map(artifactSummary),
       warnings: Array.isArray(manifest.warnings) ? manifest.warnings : [],
-      error: manifest.error ?? null,
+      error: errorSummary(manifest.error ?? null),
       tools: toolVersions(manifest.tools),
     };
     return toolTextResult(summary, manifest.ok !== true);
