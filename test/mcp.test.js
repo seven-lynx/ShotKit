@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER = path.join(REPO, 'src', 'mcp-server.js');
+const SCHEMA = JSON.parse(readFileSync(path.join(REPO, 'schema', 'manifest.schema.json'), 'utf8'));
 
 function tmp() {
   return mkdtempSync(path.join(os.tmpdir(), 'shotkit-mcp-test-'));
@@ -244,6 +245,47 @@ test('MCP unknown method and unknown tool return JSON-RPC errors', async () => {
     assert.equal(tool.error.code, -32602);
     const badArgs = await srv.request('tools/call', { name: 'shotkit_run', arguments: [] });
     assert.equal(badArgs.error.code, -32602);
+  } finally {
+    await srv.close();
+  }
+});
+
+// A manifest a run can really write: the pinned tool versions the CLI records,
+// plus the encoder block successManifest adds whenever an artifact was encoded.
+// schema/manifest.schema.json allows only a version string under tools, so a
+// summary that hands a client `encoders` hands it a shape the contract forbids.
+const RUN_TOOLS = {
+  'playwright-core': '1.66.1',
+  chromium: 'chromium-1194',
+  ffmpeg: 'ffmpeg-1010',
+  adb: '35.0.2',
+  encoders: { 'video/webm': 'libvpx-vp9', 'video/mp4': 'libx264' },
+};
+
+test('MCP shotkit_manifest keeps only the version keys the manifest schema allows under tools', async () => {
+  const outDir = tmp();
+  writeFileSync(
+    path.join(outDir, 'manifest.json'),
+    `${JSON.stringify({
+      schemaVersion: 1,
+      job: { id: 'clip', target: 'web', mode: 'record', url: 'https://example.com/' },
+      ok: true,
+      artifacts: [],
+      warnings: [],
+      error: null,
+      tools: RUN_TOOLS,
+    })}\n`,
+  );
+  const srv = startServer();
+  try {
+    const read = await srv.request('tools/call', { name: 'shotkit_manifest', arguments: { out: outDir } });
+    const summary = parseToolContent(read.result);
+    assert.deepEqual(Object.keys(summary.tools).sort(), ['adb', 'chromium', 'ffmpeg', 'playwright-core']);
+    assert.ok(
+      Object.values(summary.tools).every((value) => typeof value === 'string'),
+      'every tools value the summary keeps is a version string, as the schema states',
+    );
+    assert.match(SCHEMA.properties.tools.description, /versions/);
   } finally {
     await srv.close();
   }

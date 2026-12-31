@@ -95,6 +95,17 @@ export const TOOLS = [
   },
 ];
 
+// schema/manifest.schema.json allows only a version string under tools, so a run
+// that encoded a clip adds `encoders` there and the summary must not pass it on.
+function toolVersions(tools) {
+  if (tools === null || typeof tools !== 'object' || Array.isArray(tools)) return {};
+  const versions = {};
+  for (const [name, value] of Object.entries(tools)) {
+    if (typeof value === 'string') versions[name] = value;
+  }
+  return versions;
+}
+
 function toolTextResult(payload, isError = false) {
   return {
     content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
@@ -214,7 +225,7 @@ function manifestTool(args = {}, { cwd = process.cwd() } = {}) {
       })),
       warnings: Array.isArray(manifest.warnings) ? manifest.warnings : [],
       error: manifest.error ?? null,
-      tools: manifest.tools ?? {},
+      tools: toolVersions(manifest.tools),
     };
     return toolTextResult(summary, manifest.ok !== true);
   } catch (cause) {
