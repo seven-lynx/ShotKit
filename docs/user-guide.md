@@ -234,14 +234,43 @@ dry-run (it only prints JSON, no capture). `npm run bundle` is safe to re-run
 
 - There is no config file and no `.env`. Configuration is the job document plus
   flags.
-- Environment variables ShotKit reads:
-  - `PLAYWRIGHT_BROWSERS_PATH`: set internally to `vendor/browsers` before loading
-    playwright-core (src/backends/web.js:22-28). You do not set it.
-  - `ANDROID_HOME` / `ANDROID_SDK_ROOT`: read only by scripts/bundle.mjs to locate the
-    SDK platform-tools to copy adb from (scripts/bundle.mjs:66). Not used at capture
-    time.
-  - `GITHUB_TOKEN` and `GITHUB_OUTPUT`: read only by the CI scripts ci-install.mjs and
-    ci-run.mjs (`release`, scripts/ci-install.mjs:159, scripts/ci-run.mjs:48).
+- Every variable the tree reads is listed here, and `test/user-guide-env.test.js`
+  fails when a read in `src`, `scripts`, or `test` is missing from this section or a
+  name printed here is read by no file.
+
+A capture reads two variables, both of them at install time, never per job:
+
+- `ANDROID_HOME` / `ANDROID_SDK_ROOT`: read only by scripts/bundle.mjs to locate the
+  SDK platform-tools to copy adb from (scripts/bundle.mjs:66). Not used at capture
+  time.
+- `PLAYWRIGHT_BROWSERS_PATH`: ShotKit writes this one itself, to `vendor/browsers`,
+  before it loads playwright-core (src/backends/web.js:24). You do not set it, and a
+  value you export is overwritten for the child process.
+
+The release and CI helpers read two, so a pipeline needs them and a desktop user does
+not:
+
+- `GITHUB_TOKEN` and `GITHUB_OUTPUT`: read only by the CI scripts ci-install.mjs and
+  ci-run.mjs (`release`, scripts/ci-install.mjs:159, scripts/ci-run.mjs:48).
+
+The test suite reads three, and only when you run it:
+
+- `SHOTKIT_SKIP_DEVICE_TESTS`: set it to `1` and the Android cases skip instead of
+  failing on a host with no phone attached; `test/helpers/device.js:22` is the read.
+  CI sets it, which is why a runner with no device is green.
+- `SHOTKIT_TEST_SERIAL`: names the serial to drive when more than one device is
+  attached; unset, the suite takes the first one `adb devices` lists in state
+  `device` (`test/cli-android.test.js:115`).
+- `PLAYWRIGHT_BROWSERS_PATH` is listed above because the tool writes it; the suite
+  inherits the same value.
+
+Shell form, POSIX then Windows:
+
+```
+SHOTKIT_SKIP_DEVICE_TESTS=1 npm test
+$env:SHOTKIT_SKIP_DEVICE_TESTS = '1'; npm test
+```
+
 - Precedence: `--job` flags override any script-level defaults; the bundle pins
   versions in code (scripts/bundle.mjs:18-21) and records them in
   `vendor/versions.json` at bundle time.
