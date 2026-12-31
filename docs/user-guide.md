@@ -208,10 +208,10 @@ Defaults (all verified in source):
 
 Exit codes (src/cli.js:4-8, 201, 209, 225):
 
-- `0`: success (or `--help`).
-- `1`: target or tool failure; the manifest carries
+- `0`: done; the capture succeeded, a capture check passed, or `--help` printed.
+- `1`: a check or verify failed - a target or tool failure - and the manifest carries
   `{ok:false, error:{code,message,target}}`.
-- `2`: command-line or job-document usage error.
+- `2`: a usage or environment error: the command line or the job document is wrong.
 
 Error `code` values: `target_unreachable`, `no_device`, `tool_failed` for exit 1
 (src/errors.js:18). `usage` appears only in the `--json` usage-failure object on
