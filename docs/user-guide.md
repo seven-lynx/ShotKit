@@ -196,15 +196,15 @@ Source: src/cli.js:58-87.
 
 Defaults (all verified in source):
 
-- Web viewport default: `{ width: 1280, height: 720 }` (src/backends/web.js:13).
+- Web viewport default: `{ width: 1280, height: 720 }` (`DEFAULT_VIEWPORT`, src/backends/web.js:13).
 - Web `fullPage` default: false (src/backends/web.js:88 passes `fullPage === true`).
 - `durationMs` bounds: min 100, max 15000 (src/jobdoc.js:5-6).
 - Desktop `display` default: 1 (primary); `window` wins over `display`
   (schema/job.schema.json `window`/`display` descriptions;
   src/backends/windows.js:75-76).
-- Record fps: 8 for Windows and Linux (src/backends/windows.js:22,
+- Record fps: 8 for Windows and Linux (`RECORD_FPS`, src/backends/windows.js:22,
   src/backends/linux.js:16).
-- Web navigation timeout: 20000 ms (src/backends/web.js:14).
+- Web navigation timeout: 20000 ms (`NAVIGATE_TIMEOUT_MS`, src/backends/web.js:14).
 
 Exit codes (src/cli.js:4-8, 201, 209, 225):
 
@@ -382,7 +382,7 @@ only the one JSON object (src/cli.js:108, 196-200). There is no separate log fil
 - Hard limits: `durationMs` 100..15000 (src/jobdoc.js:5-6); Android screenrecord caps
   at 15 s (src/backends/android.js:13, 130); Windows screenshot/record timeouts
   25000/60000 ms (src/backends/windows.js:20-21); web navigation timeout 20000 ms
-  (src/backends/web.js:14). Recordings are VP9 WebM (web/windows/linux) or MP4
+  (`NAVIGATE_TIMEOUT_MS`, src/backends/web.js:14). Recordings are VP9 WebM (web/windows/linux) or MP4
   (Android); desktop framerate is 8 fps.
 - Platform caveats: the Windows backend runs only on win32; the Linux backend only on
   Linux (src/backends/windows.js:62-64, src/backends/linux.js:65-68). Linux uses the
