@@ -132,7 +132,7 @@ A failure looks like (README.md:45-49):
 
 - CaptureJob: one capture. Fields `id`, `target`, `mode`, plus target options `url`,
   `durationMs`, `viewport`, `fullPage`, `storageState`, `device`, `window`, `display`
-  (src/jobdoc.js:8-17; schema/job.schema.json).
+  (`JOB_KEYS`, src/jobdoc.js:8; schema/job.schema.json).
 - Job document: the `--job` file. Exactly one CaptureJob, or
   `{ "schemaVersion": 1, "jobs": [ ... ] }`, which runs in order into one directory
   with one manifest (src/jobdoc.js:117-140; schema/jobdoc.schema.json).
@@ -142,10 +142,10 @@ A failure looks like (README.md:45-49):
 - Manifest: `schemaVersion`, `job` (single) or `jobs` (multi), `ok`, `artifacts`,
   `warnings`, `error`, `tools` (src/manifest.js:9-45).
 - Recipe: a named preset that builds a job document; presets are `article`,
-  `app-demo`, `ci-smoke` (src/recipes.js:9-91).
+  `app-demo`, `ci-smoke` (`buildRecipe`, src/recipes.js:112).
 - vendor bundle: the self-contained toolchain (`vendor/browsers` for Chromium and
   ffmpeg, `vendor/platform-tools` for adb) plus `vendor/versions.json`
-  (src/bundle.js:1-20).
+  (`VENDOR`, src/bundle.js:13).
 - storageState: an optional Playwright auth-state file applied to a web capture. It is
   never copied into the output or echoed in the manifest (src/web.js, section 7).
 
@@ -189,7 +189,7 @@ Source: src/cli.js:58-87.
 - `--url <url>`: required; must match `^https?://` (src/recipes.js:7, 113-115).
 - `--device <serial>`: optional; only `app-demo` accepts it (src/recipes.js:116-118).
 - `--duration <ms>`: optional; only `app-demo` and `ci-smoke` accept it; must be a
-  positive integer string, validated to 100..15000 (src/cli.js:68-73,
+  positive integer string, validated to 100..15000 (`parseRecipeArgs`, src/cli.js:56,
   src/recipes.js:119-121, 125-133).
 - `--json` is accepted by the parser, but `recipe` output is already one JSON document
   to stdout (src/cli.js:192-193).
