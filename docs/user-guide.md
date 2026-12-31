@@ -196,15 +196,15 @@ Source: src/cli.js:58-87.
 
 Defaults (all verified in source):
 
-- Web viewport default: `{ width: 1280, height: 720 }` (src/backends/web.js:13).
+- Web viewport default: `{ width: 1280, height: 720 }` (`DEFAULT_VIEWPORT`, src/backends/web.js:13).
 - Web `fullPage` default: false (src/backends/web.js:88 passes `fullPage === true`).
 - `durationMs` bounds: min 100, max 15000 (src/jobdoc.js:5-6).
 - Desktop `display` default: 1 (primary); `window` wins over `display`
   (schema/job.schema.json `window`/`display` descriptions;
   src/backends/windows.js:75-76).
-- Record fps: 8 for Windows and Linux (src/backends/windows.js:22,
+- Record fps: 8 for Windows and Linux (`RECORD_FPS`, src/backends/windows.js:22,
   src/backends/linux.js:16).
-- Web navigation timeout: 20000 ms (src/backends/web.js:14).
+- Web navigation timeout: 20000 ms (`NAVIGATE_TIMEOUT_MS`, src/backends/web.js:14).
 
 Exit codes (src/cli.js:4-8, 201, 209, 225):
 
@@ -214,7 +214,7 @@ Exit codes (src/cli.js:4-8, 201, 209, 225):
 - `2`: a usage or environment error: the command line or the job document is wrong.
 
 Error `code` values: `target_unreachable`, `no_device`, `tool_failed` for exit 1
-(src/errors.js:18). `usage` appears only in the `--json` usage-failure object on
+(`ERROR_CODES`, src/errors.js:18). `usage` appears only in the `--json` usage-failure object on
 exit 2 (src/manifest.js:36-44) and in the manifest schema enum
 (schema/manifest.schema.json error.code). Verified usage output:
 
@@ -241,7 +241,7 @@ dry-run (it only prints JSON, no capture). `npm run bundle` is safe to re-run
     SDK platform-tools to copy adb from (scripts/bundle.mjs:66). Not used at capture
     time.
   - `GITHUB_TOKEN` and `GITHUB_OUTPUT`: read only by the CI scripts ci-install.mjs and
-    ci-run.mjs (scripts/ci-install.mjs:159, scripts/ci-run.mjs:48).
+    ci-run.mjs (`release`, scripts/ci-install.mjs:159, scripts/ci-run.mjs:48).
 - Precedence: `--job` flags override any script-level defaults; the bundle pins
   versions in code (scripts/bundle.mjs:18-21) and records them in
   `vendor/versions.json` at bundle time.
@@ -271,7 +271,7 @@ storageState redaction: the manifest echoes the accepted job with `storageState`
 replaced by boolean `true` (src/jobdoc.js:100-107 `jobEcho`), and the state file is
 never copied into outDir (src/backends/web.js:60-66, 78-82; README.md:16). The run
 records a warning `web job used a storageState file; its contents are not recorded`
-(src/backends/web.js:82).
+(`recordVideo`, src/backends/web.js:82).
 
 Real recipe output (command run in this checkout, quoted):
 
@@ -382,7 +382,7 @@ only the one JSON object (src/cli.js:108, 196-200). There is no separate log fil
 - Hard limits: `durationMs` 100..15000 (src/jobdoc.js:5-6); Android screenrecord caps
   at 15 s (src/backends/android.js:13, 130); Windows screenshot/record timeouts
   25000/60000 ms (src/backends/windows.js:20-21); web navigation timeout 20000 ms
-  (src/backends/web.js:14). Recordings are VP9 WebM (web/windows/linux) or MP4
+  (`NAVIGATE_TIMEOUT_MS`, src/backends/web.js:14). Recordings are VP9 WebM (web/windows/linux) or MP4
   (Android); desktop framerate is 8 fps.
 - Platform caveats: the Windows backend runs only on win32; the Linux backend only on
   Linux (src/backends/windows.js:62-64, src/backends/linux.js:65-68). Linux uses the
