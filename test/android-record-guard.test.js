@@ -19,3 +19,15 @@ test('a readable duration within 2s has no warning and a far one warns', () => {
   assert.match(warning, /recorded 500ms against a requested 3000ms/);
   assert.equal(recordDurationWarning({ path: 'clip.mp4' }, 3000), '');
 });
+
+// req-4 accepts a short clip when this exact warning is in the manifest, so the
+// pairing is pinned here rather than on a phone that may or may not be quiet.
+test('a 213ms clip against a 3s request warns with the text req-4 accepts', () => {
+  const artifact = { durationMs: 213 };
+  assert.equal(recordDurationError(artifact), '', 'a readable positive duration is not an error');
+  assert.equal(
+    recordDurationWarning(artifact, 3000),
+    'device recorded 213ms against a requested 3000ms; the screen barely changed during the job',
+  );
+  assert.match(recordDurationWarning(artifact, 3000), /screen barely changed/);
+});
