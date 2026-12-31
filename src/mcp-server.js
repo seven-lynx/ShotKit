@@ -17,14 +17,20 @@ const CLI = path.join(ROOT, 'src', 'cli.js');
 // The advertised version is the package's own, read at startup, so a client that
 // connects to a release is told that release's version and never a stale literal.
 const PKG = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+// schema/manifest.schema.json is the frozen contract, so the summary's field list is
+// read from it: a field the schema names survives, a field it does not is not invented.
+const MANIFEST_SCHEMA = JSON.parse(readFileSync(path.join(ROOT, 'schema', 'manifest.schema.json'), 'utf8'));
+const ARTIFACT_FIELDS = Object.keys(MANIFEST_SCHEMA.$defs.artifact.properties);
 const SERVER_INFO = { name: 'shotkit', version: PKG.version };
 const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const INSTRUCTIONS =
   'ShotKit captures web pages, Android devices, and desktop windows/displays into a local ' +
   'directory and returns a schemaVersion 1 JSON manifest. Use shotkit_run to capture, ' +
   'shotkit_recipe to build a preset job document, and shotkit_manifest to summarize an ' +
-  'output directory after a run. Exit 1 is a documented capture failure in the manifest; ' +
-  'exit 2 is a usage error.';
+  'output directory after a run. shotkit_run returns the CLI manifest unedited; ' +
+  'shotkit_manifest returns a summary projected onto schema/manifest.schema.json, so ' +
+  'every artifact field that schema names is there and no field it does not name is. ' +
+  'Exit 1 is a documented capture failure in the manifest; exit 2 is a usage error.';
 
 export const TOOLS = [
   {
@@ -94,6 +100,17 @@ export const TOOLS = [
     },
   },
 ];
+
+// schema/manifest.schema.json allows only a version string under tools, so a run
+// that encoded a clip adds `encoders` there and the summary must not pass it on.
+function toolVersions(tools) {
+  if (tools === null || typeof tools !== 'object' || Array.isArray(tools)) return {};
+  const versions = {};
+  for (const [name, value] of Object.entries(tools)) {
+    if (typeof value === 'string') versions[name] = value;
+  }
+  return versions;
+}
 
 function toolTextResult(payload, isError = false) {
   return {
@@ -181,6 +198,34 @@ function recipeTool(args = {}) {
   }
 }
 
+// The schema allows three keys under error, and `target` only as one of the four
+// targets. A failure the CLI wrote without a job carries no target at all, so the
+// key is left out rather than handed on with a value JSON drops.
+const ERROR_FIELDS = Object.keys(MANIFEST_SCHEMA.properties.error.oneOf[1].properties);
+const ERROR_TARGETS = MANIFEST_SCHEMA.properties.error.oneOf[1].properties.target.enum;
+
+function errorSummary(error) {
+  if (error === null || typeof error !== 'object') return null;
+  const summary = {};
+  for (const field of ERROR_FIELDS) {
+    if (error[field] === undefined) continue;
+    if (field === 'target' && !ERROR_TARGETS.includes(error[field])) continue;
+    summary[field] = error[field];
+  }
+  return summary;
+}
+
+// One artifact, projected onto the properties the schema's artifact definition
+// names. A field the artifact does not carry is left out rather than written as
+// undefined, so an image keeps width and height and a web still keeps no window.
+function artifactSummary(artifact) {
+  const summary = {};
+  for (const field of ARTIFACT_FIELDS) {
+    if (artifact[field] !== undefined) summary[field] = artifact[field];
+  }
+  return summary;
+}
+
 function manifestTool(args = {}, { cwd = process.cwd() } = {}) {
   if (typeof args.out !== 'string' || args.out === '') {
     return errorResult('shotkit_manifest requires an "out" directory or manifest path');
@@ -201,20 +246,10 @@ function manifestTool(args = {}, { cwd = process.cwd() } = {}) {
     const summary = {
       schemaVersion: manifest.schemaVersion,
       ok: manifest.ok,
-      artifacts: manifest.artifacts.map((artifact) => ({
-        path: artifact.path,
-        kind: artifact.kind,
-        mime: artifact.mime,
-        bytes: artifact.bytes,
-        ...(artifact.width !== undefined ? { width: artifact.width } : {}),
-        ...(artifact.height !== undefined ? { height: artifact.height } : {}),
-        ...(artifact.durationMs !== undefined ? { durationMs: artifact.durationMs } : {}),
-        target: artifact.target,
-        ...(artifact.jobId !== undefined ? { jobId: artifact.jobId } : {}),
-      })),
+      artifacts: manifest.artifacts.map(artifactSummary),
       warnings: Array.isArray(manifest.warnings) ? manifest.warnings : [],
-      error: manifest.error ?? null,
-      tools: manifest.tools ?? {},
+      error: errorSummary(manifest.error ?? null),
+      tools: toolVersions(manifest.tools),
     };
     return toolTextResult(summary, manifest.ok !== true);
   } catch (cause) {
