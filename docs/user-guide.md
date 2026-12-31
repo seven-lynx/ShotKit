@@ -478,6 +478,7 @@ only the one JSON object (src/cli.js:108, 196-200). There is no separate log fil
 | MCP protocols and 3 tools | src/mcp-server.js:18, 23-96 |
 | CI action inputs/outputs/defaults | action.yml |
 | gitignore scope | .gitignore |
+| every environment variable the tree reads is named in section 6, and no other | run `node --test test/user-guide-env.test.js`; its drift cases drop one name and plant one, so the row is a command and not a reading |
 | clean-host check script | scripts/verify-bundle.ps1:1-12 |
 
 Unverified items: live Windows and Linux desktop capture, live Android capture
