@@ -103,3 +103,27 @@ test('every variable the guide prints is a variable a file in the tree reads', (
   const { invented } = compareNames(reads, printed);
   assert.deepEqual(invented, [], `docs/user-guide.md section 6 prints ${invented.join(', ')} that no file reads`);
 });
+
+// The two cases above are green today, which says nothing about whether they would
+// notice the guide drifting. These run the same comparison over a copy of the guide
+// with one name taken out and one name invented, so the page's red is measured.
+test('the comparison fails when the guide drops a name the tree reads', () => {
+  const text = read('docs/user-guide.md');
+  const dropped = text.replace(/`SHOTKIT_SKIP_DEVICE_TESTS`/g, 'the suite switch');
+  assert.notEqual(dropped, text, 'the copy differs from the guide, so the case tests something');
+  const { unmentioned } = compareNames(readsFromSource(sourceFiles()), namesInGuide(dropped));
+  assert.deepEqual(unmentioned, ['SHOTKIT_SKIP_DEVICE_TESTS']);
+});
+
+test('the comparison fails when the guide prints a name no file reads', () => {
+  const text = read('docs/user-guide.md');
+  const heading = '## 6. Configuration and environment';
+  const lineEnding = text.includes(`${heading}\r\n`) ? '\r\n' : '\n';
+  const planted = text.replace(
+    `${heading}${lineEnding}`,
+    `${heading}${lineEnding}${lineEnding}- \`SHOTKIT_NOT_A_VARIABLE\` is a name no file reads.${lineEnding}`,
+  );
+  assert.notEqual(planted, text, 'the copy differs from the guide, so the case tests something');
+  const { invented } = compareNames(readsFromSource(sourceFiles()), namesInGuide(planted));
+  assert.deepEqual(invented, ['SHOTKIT_NOT_A_VARIABLE']);
+});
