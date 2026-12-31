@@ -411,3 +411,26 @@ test('MCP shotkit_manifest drops an error target the schema has no value for', a
     await srv.close();
   }
 });
+
+test('MCP initialize answers with the instructions the server declares', async () => {
+  const source = readFileSync(path.join(REPO, 'src', 'mcp-server.js'), 'utf8');
+  assert.match(source, /const INSTRUCTIONS =/, 'the server declares one INSTRUCTIONS constant');
+  const srv = startServer();
+  try {
+    const init = await srv.request('initialize', {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'shotkit-test', version: '1.0.0' },
+    });
+    const instructions = init.result.instructions;
+    assert.equal(typeof instructions, 'string', 'the initialize result carries instructions');
+    assert.match(instructions, /exit 1/i, 'a client reads what exit 1 means before it calls a tool');
+    assert.match(instructions, /exit 2/i, 'a client reads what exit 2 means before it calls a tool');
+    assert.match(instructions, /schema\/manifest\.schema\.json/, 'a client is told the summary is a projection of the schema');
+    assert.match(instructions, /shotkit_manifest returns a summary/, 'the two manifest calls are told apart');
+    const pkg = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+    assert.equal(init.result.serverInfo.version, pkg.version);
+  } finally {
+    await srv.close();
+  }
+});

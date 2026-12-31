@@ -90,7 +90,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-bundle.ps1 -D
 
 - `shotkit_run` - runs a job object or `jobFile` into `out` through `shotkit run --json` and returns the manifest.
 - `shotkit_recipe` - builds an `article`, `app-demo`, or `ci-smoke` preset job document.
-- `shotkit_manifest` - reads and summarizes an existing output directory's `manifest.json`.
+- `shotkit_manifest` - reads an output directory's `manifest.json` and returns a summary
+  projected onto `schema/manifest.schema.json`: every artifact field the schema names,
+  the pinned tool versions, and the error object. `shotkit_run` returns the CLI manifest
+  unedited, so read that one when you want the whole record.
 
 Point an MCP client at it with the absolute path to `src/mcp-server.js`:
 

@@ -27,8 +27,10 @@ const INSTRUCTIONS =
   'ShotKit captures web pages, Android devices, and desktop windows/displays into a local ' +
   'directory and returns a schemaVersion 1 JSON manifest. Use shotkit_run to capture, ' +
   'shotkit_recipe to build a preset job document, and shotkit_manifest to summarize an ' +
-  'output directory after a run. Exit 1 is a documented capture failure in the manifest; ' +
-  'exit 2 is a usage error.';
+  'output directory after a run. shotkit_run returns the CLI manifest unedited; ' +
+  'shotkit_manifest returns a summary projected onto schema/manifest.schema.json, so ' +
+  'every artifact field that schema names is there and no field it does not name is. ' +
+  'Exit 1 is a documented capture failure in the manifest; exit 2 is a usage error.';
 
 export const TOOLS = [
   {
