@@ -119,8 +119,8 @@ exactly one JSON object (the manifest) and all logs go to stderr (src/cli.js:9,
 
 The manifest lists every artifact with `path`, `kind`, `mime`, `bytes`, `sha256`,
 probed `width`/`height` (and `durationMs` for video), `target`, and the pinned tool
-versions under `tools` (README.md:40-41; schema/manifest.schema.json
-`$defs/artifact`).
+versions under `tools` (`tools`, src/manifest.js:20; the artifact fields are
+schema/manifest.schema.json `$defs/artifact`, and README.md:51 lists them in prose).
 
 A failure looks like (README.md:45-49):
 
