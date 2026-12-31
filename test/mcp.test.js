@@ -290,3 +290,77 @@ test('MCP shotkit_manifest keeps only the version keys the manifest schema allow
     await srv.close();
   }
 });
+
+// The artifact definition in schema/manifest.schema.json is the list of fields a
+// caller may read. A still dropped `sha256` and a desktop still dropped the window
+// it came from, so a summary left the caller reading manifest.json after all.
+const ARTIFACT_PROPERTIES = Object.keys(SCHEMA.$defs.artifact.properties);
+
+const WEB_STILL = {
+  path: 'hero.png',
+  kind: 'image',
+  mime: 'image/png',
+  bytes: 2048,
+  sha256: 'a'.repeat(64),
+  width: 1280,
+  height: 800,
+  target: 'web',
+  jobId: 'hero',
+  createdAt: '2026-12-31T00:00:00.000Z',
+  tool: 'playwright-core',
+  toolVersion: '1.66.1',
+};
+
+const DESKTOP_STILL = {
+  path: 'app.png',
+  kind: 'image',
+  mime: 'image/png',
+  bytes: 4096,
+  sha256: 'b'.repeat(64),
+  width: 1024,
+  height: 768,
+  target: 'windows',
+  window: 'ShotKit - Notepad',
+  display: 1,
+  createdAt: '2026-12-31T00:00:01.000Z',
+  tool: 'windows-capture.ps1',
+  toolVersion: '10.0.26300',
+};
+
+test('MCP shotkit_manifest summarizes every artifact field the schema names', async () => {
+  const outDir = tmp();
+  writeFileSync(
+    path.join(outDir, 'manifest.json'),
+    `${JSON.stringify({
+      schemaVersion: 1,
+      jobs: [{ id: 'hero', target: 'web', mode: 'screenshot', url: 'https://example.com/' }],
+      ok: true,
+      artifacts: [WEB_STILL, DESKTOP_STILL],
+      warnings: [],
+      error: null,
+      tools: { 'playwright-core': '1.66.1' },
+    })}\n`,
+  );
+  const srv = startServer();
+  try {
+    const read = await srv.request('tools/call', { name: 'shotkit_manifest', arguments: { out: outDir } });
+    const summary = parseToolContent(read.result);
+    const [web, desktop] = summary.artifacts;
+    for (const artifact of [web, desktop]) {
+      for (const key of Object.keys(artifact)) {
+        assert.ok(ARTIFACT_PROPERTIES.includes(key), `summary artifact key "${key}" is in the schema`);
+      }
+    }
+    for (const key of Object.keys(WEB_STILL)) {
+      assert.deepEqual(web[key], WEB_STILL[key], `web artifact carries ${key}`);
+    }
+    for (const key of Object.keys(DESKTOP_STILL)) {
+      assert.deepEqual(desktop[key], DESKTOP_STILL[key], `desktop artifact carries ${key}`);
+    }
+    assert.equal(web.durationMs, undefined, 'a still carries no durationMs');
+    assert.equal(web.window, undefined, 'a web still carries no window');
+    assert.equal(desktop.sha256, DESKTOP_STILL.sha256, 'a desktop still carries the checksum of its bytes');
+  } finally {
+    await srv.close();
+  }
+});

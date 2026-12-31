@@ -17,6 +17,10 @@ const CLI = path.join(ROOT, 'src', 'cli.js');
 // The advertised version is the package's own, read at startup, so a client that
 // connects to a release is told that release's version and never a stale literal.
 const PKG = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+// schema/manifest.schema.json is the frozen contract, so the summary's field list is
+// read from it: a field the schema names survives, a field it does not is not invented.
+const MANIFEST_SCHEMA = JSON.parse(readFileSync(path.join(ROOT, 'schema', 'manifest.schema.json'), 'utf8'));
+const ARTIFACT_FIELDS = Object.keys(MANIFEST_SCHEMA.$defs.artifact.properties);
 const SERVER_INFO = { name: 'shotkit', version: PKG.version };
 const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const INSTRUCTIONS =
@@ -192,6 +196,17 @@ function recipeTool(args = {}) {
   }
 }
 
+// One artifact, projected onto the properties the schema's artifact definition
+// names. A field the artifact does not carry is left out rather than written as
+// undefined, so an image keeps width and height and a web still keeps no window.
+function artifactSummary(artifact) {
+  const summary = {};
+  for (const field of ARTIFACT_FIELDS) {
+    if (artifact[field] !== undefined) summary[field] = artifact[field];
+  }
+  return summary;
+}
+
 function manifestTool(args = {}, { cwd = process.cwd() } = {}) {
   if (typeof args.out !== 'string' || args.out === '') {
     return errorResult('shotkit_manifest requires an "out" directory or manifest path');
@@ -212,17 +227,7 @@ function manifestTool(args = {}, { cwd = process.cwd() } = {}) {
     const summary = {
       schemaVersion: manifest.schemaVersion,
       ok: manifest.ok,
-      artifacts: manifest.artifacts.map((artifact) => ({
-        path: artifact.path,
-        kind: artifact.kind,
-        mime: artifact.mime,
-        bytes: artifact.bytes,
-        ...(artifact.width !== undefined ? { width: artifact.width } : {}),
-        ...(artifact.height !== undefined ? { height: artifact.height } : {}),
-        ...(artifact.durationMs !== undefined ? { durationMs: artifact.durationMs } : {}),
-        target: artifact.target,
-        ...(artifact.jobId !== undefined ? { jobId: artifact.jobId } : {}),
-      })),
+      artifacts: manifest.artifacts.map(artifactSummary),
       warnings: Array.isArray(manifest.warnings) ? manifest.warnings : [],
       error: manifest.error ?? null,
       tools: toolVersions(manifest.tools),
