@@ -260,7 +260,7 @@ The test suite reads three, and only when you run it:
   CI sets it, which is why a runner with no device is green.
 - `SHOTKIT_TEST_SERIAL`: names the serial to drive when more than one device is
   attached; unset, the suite takes the first one `adb devices` lists in state
-  `device` (`test/cli-android.test.js:115`).
+  `device` (`test/cli-android.test.js:43`).
 - `PLAYWRIGHT_BROWSERS_PATH` is listed above because the tool writes it; the suite
   inherits the same value.
 
