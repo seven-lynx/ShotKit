@@ -100,7 +100,7 @@ test('the archive carries the runtime tree and keeps local or test files out', (
     'THIRD_PARTY_NOTICES.md',
     'licenses/chromium-LICENSE.txt',
     'CHANGELOG.md',
-    'docs/releases/1.0.0.md',
+    'docs/releases/1.0.1.md',
     'action.yml',
   ]) {
     assert.ok(names.has(`${prefix}${rel}`), `archive carries ${rel}`);

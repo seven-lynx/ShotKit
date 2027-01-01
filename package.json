@@ -1,6 +1,6 @@
 {
   "name": "shotkit",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "ShotKit - cross-platform screenshot and recording CLI for agents and CI",
   "type": "module",
   "bin": {

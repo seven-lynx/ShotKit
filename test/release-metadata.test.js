@@ -10,16 +10,16 @@ import { fileURLToPath } from 'node:url';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(path.join(REPO, rel), 'utf8');
 
-test('package metadata is a 1.0.0 release, not a private placeholder', () => {
+test('package metadata is a 1.0.1 release, not a private placeholder', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '1.0.0');
+  assert.equal(pkg.version, '1.0.1');
   assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
   assert.notEqual(pkg.private, true, 'release package is no longer private');
   assert.equal(pkg.license, 'MIT');
 
   const lock = JSON.parse(read('package-lock.json'));
-  assert.equal(lock.version, '1.0.0');
-  assert.equal(lock.packages[''].version, '1.0.0');
+  assert.equal(lock.version, '1.0.1');
+  assert.equal(lock.packages[''].version, '1.0.1');
 });
 
 test('CHANGELOG records the 1.0.0 release with user-visible entries', () => {
@@ -41,10 +41,10 @@ test('CHANGELOG records the 1.0.0 release with user-visible entries', () => {
 });
 
 test('user-facing release notes cover highlights, install, and unsigned status', () => {
-  const file = 'docs/releases/1.0.0.md';
+  const file = 'docs/releases/1.0.1.md';
   assert.ok(existsSync(path.join(REPO, file)));
   const notes = read(file);
-  assert.match(notes, /^# ShotKit 1\.0\.0 release notes/m);
+  assert.match(notes, /^# ShotKit 1\.0\.1 release notes/m);
   for (const needle of [
     'Highlights',
     'Install',
@@ -62,13 +62,17 @@ test('user-facing release notes cover highlights, install, and unsigned status',
 test('README names the current release and links the notes and changelog', () => {
   const readme = read('README.md');
   assert.match(readme, /^## Release$/m);
-  assert.ok(readme.includes('1.0.0'));
-  assert.ok(readme.includes('docs/releases/1.0.0.md'));
+  assert.ok(readme.includes('1.0.1'));
+  assert.ok(readme.includes('docs/releases/1.0.1.md'));
   assert.ok(readme.includes('CHANGELOG.md'));
   assert.ok(readme.includes('unsigned'));
 });
 
 const BASE = 'v1.0.0';
+
+// The tag the declared version names: `1.0.1` becomes `v1.0.1`. A release commit's
+// predecessor is the base the Unreleased link compares from.
+const DECLARED = `v${JSON.parse(read('package.json')).version}`;
 
 // The rule, as a function over the changelog text and the files a range touched: the
 // first section after the header must be Unreleased with a non-empty body whenever a
@@ -110,8 +114,14 @@ test('the changelog opens with an Unreleased section', () => {
   const log = read('CHANGELOG.md');
   assert.match(log, /^## \[Unreleased\]$/m);
   const head = log.slice(0, log.indexOf('## [Unreleased]'));
-  assert.ok(!/^## \[1\.0\.0\]/m.test(head), 'Unreleased sits above the 1.0.0 release');
-  assert.match(log, /^\[Unreleased\]:\s*https:\/\/github\.com\/seven-lynx\/shotkit\/compare\/v1\.0\.0\.\.\.HEAD$/m);
+  assert.ok(!/^## \[1\.0\.1\]/m.test(head), 'Unreleased sits above the 1.0.1 release');
+  assert.match(
+    log,
+    new RegExp(
+      `^\\[Unreleased\\]:\\s*https:\\/\\/github\\.com\\/seven-lynx\\/shotkit\\/compare\\/${DECLARED}\\.\\.\\.HEAD$`,
+      'm',
+    ),
+  );
 });
 
 test('the rule fails a src change that carries no Unreleased entry', () => {

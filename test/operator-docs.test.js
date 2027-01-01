@@ -62,10 +62,10 @@ test('docs/operations.md covers ownership, backup, restore, upgrade, rollback, a
 });
 
 test('release notes and README carry the unsigned release statement', () => {
-  const notes = read('docs/releases/1.0.0.md');
+  const notes = read('docs/releases/1.0.1.md');
   assert.match(notes, /\bunsigned\b/i);
   const readme = read('README.md');
-  assert.match(readme, /1\.0\.0 archives are unsigned/);
+  assert.match(readme, /1\.0\.1 archives are unsigned/);
 });
 
 // Segment 15 step 07: no document named an audience, a channel, a date, the assets, a

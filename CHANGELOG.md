@@ -6,9 +6,13 @@ All notable changes to ShotKit are recorded here. The format follows
 
 ## [Unreleased]
 
-The work after `v1.0.0` (`8be33dd`, 2026-12-21). The download page still serves
-1.0.0, so an archive fetched today does not carry these changes; install from the
-repository to get them. See `PLAN.md` for the contract this work is written against.
+- No changes yet since `v1.0.1`.
+
+## [1.0.1] - 2026-12-31
+
+The work after `v1.0.0` (`8be33dd`, 2026-12-21), published as 1.0.1. The download
+page serves this version, so an archive fetched today carries these changes. See
+`PLAN.md` for the contract this work is written against.
 
 ### Fixed
 
@@ -73,4 +77,5 @@ user-facing notes, install steps, and the unsigned-release statement.
 - macOS capture is not supported in 1.0.0.
 
 [1.0.0]: https://github.com/seven-lynx/shotkit/releases/tag/v1.0.0
-[Unreleased]: https://github.com/seven-lynx/shotkit/compare/v1.0.0...HEAD
+[1.0.1]: https://github.com/seven-lynx/shotkit/releases/tag/v1.0.1
+[Unreleased]: https://github.com/seven-lynx/shotkit/compare/v1.0.1...HEAD
