@@ -125,3 +125,18 @@ test('the contract check fails when a section is deleted', (t) => {
   const noUser = text.replace(/^User:.*$/mi, '');
   assert.notDeepEqual(contractFindings(noUser), [], 'dropping the User: line must be a finding');
 });
+
+// Segment 15 step 04: the local execution index named the MCP version item as open
+// after Segment 08 closed it, and the item's text was the only place the literal
+// `0.0.0` survived on the page. `findstr /C:"0.0.0" docs\plan.md` answering "no
+// match" is the shape the step wanted; this is the same check as a command that
+// exits 0, so the step can be recorded green.
+test('docs/plan.md carries no stale open item and no 0.0.0 literal', (t) => {
+  if (!existsSync(local)) {
+    t.skip('docs/plan.md is local-only');
+    return;
+  }
+  const text = readFileSync(local, 'utf8');
+  assert.ok(!text.includes('0.0.0'), 'docs/plan.md carries no 0.0.0 literal');
+  assert.ok(!/<!--\s*open-items\s*-->/.test(text), 'docs/plan.md has no open-items block to carve');
+});
