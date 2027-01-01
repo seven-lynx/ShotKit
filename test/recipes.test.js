@@ -14,11 +14,11 @@ import { fileURLToPath } from 'node:url';
 import { parseJobDocument } from '../src/jobdoc.js';
 import { RECIPE_NAMES } from '../src/recipes.js';
 import {
-import { scratchDir } from './helpers/scratch.js';
   HARDWARE_RECORDING_FALLBACK,
   recordingFfmpegArgs,
   recordingProfile,
 } from '../src/bundle.js';
+import { scratchDir } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');

@@ -17,13 +17,15 @@ import path from 'node:path';
 
 // A base is outside a repo when git cannot name a work tree from it.
 function outsideRepoBase() {
+  // No new environment variable: the guide lists every one a file reads, and a helper
+  // that read its own would add a name the user never sets. The first outside-repo
+  // candidate wins, and os.tmpdir() is only reached on a host whose tmp is clean.
   const candidates = [
-    process.env.OPENCLAW_SCRATCH || '',
     'C:\\Users\\Seito\\.openclaw\\scratch',
     tmpdir(),
     'C:\\Windows\\Temp',
     path.parse(process.cwd()).root,
-  ].filter(Boolean);
+  ];
   for (const base of candidates) {
     try {
       mkdirSync(base, { recursive: true });
