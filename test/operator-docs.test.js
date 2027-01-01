@@ -67,3 +67,34 @@ test('release notes and README carry the unsigned release statement', () => {
   const readme = read('README.md');
   assert.match(readme, /1\.0\.0 archives are unsigned/);
 });
+
+// Segment 15 step 07: no document named an audience, a channel, a date, the assets, a
+// success measure or a rollback for the first release (RR-29, RR-33). `docs/launch.md`
+// drafts them; the audience, channel and date are marked for the owner, and every
+// asset it lists is a file the tree carries.
+test('docs/launch.md drafts the six launch fields and marks the owner fields', () => {
+  const file = 'docs/launch.md';
+  assert.ok(existsSync(path.join(REPO, file)), `${file} exists`);
+  const text = read(file);
+  for (const heading of ['## Audience', '## Channel', '## Date', '## Assets', '## Success measure', '## Rollback']) {
+    assert.ok(text.includes(heading), `${file} has ${heading}`);
+  }
+  const ownerMarks = text.match(/\*\*Owner to set:\*\*/g) ?? [];
+  assert.ok(ownerMarks.length >= 3, `audience, channel and date are marked for the owner (${ownerMarks.length})`);
+  for (const needle of ['Solo developers', 'seven-lynx/shotkit', '2026-12-21', 'Rollback and withdraw', 'no telemetry']) {
+    assert.ok(text.includes(needle), `${file} cites ${needle}`);
+  }
+});
+
+test('every asset docs/launch.md names is a file the tree carries', () => {
+  const text = read('docs/launch.md');
+  const named = [...text.matchAll(/`(docs\/[A-Za-z0-9._\/-]+\.(?:png|svg))`/g)].map((m) => m[1]);
+  assert.ok(named.length >= 3, 'the plan names the brand assets it can use');
+  for (const asset of named) {
+    if (asset.startsWith('docs/screenshots/')) continue; // listed as owed, not carried
+    assert.ok(existsSync(path.join(REPO, asset)), `${asset} exists`);
+  }
+  // The screenshots are owed, so the plan must say so rather than imply they exist.
+  assert.match(text, /docs\/screenshots\/desktop\.png/);
+  assert.match(text, /Not in the tree, and named as owed/);
+});
