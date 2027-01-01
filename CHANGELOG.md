@@ -41,6 +41,8 @@ repository to get them. See `PLAN.md` for the contract this work is written agai
 - A new `PLAN.md` at the repository root is the product brief: user, problem,
   appetite, non-goals, data, interfaces (`req-1` to `req-11`), risks, done,
   verification and the first slice. `npm test` runs its contract check.
+- `docs/launch.md` drafts the first-release announcement: audience, channel, date,
+  assets, success measure and rollback, with the owner fields marked as the owner's.
 
 ## [1.0.0] - 2026-12-21
 

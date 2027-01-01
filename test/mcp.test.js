@@ -9,13 +9,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { scratchDir } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER = path.join(REPO, 'src', 'mcp-server.js');
 const SCHEMA = JSON.parse(readFileSync(path.join(REPO, 'schema', 'manifest.schema.json'), 'utf8'));
 
 function tmp() {
-  return mkdtempSync(path.join(os.tmpdir(), 'shotkit-mcp-test-'));
+  return scratchDir('shotkit-mcp-test-');
 }
 
 function startServer() {

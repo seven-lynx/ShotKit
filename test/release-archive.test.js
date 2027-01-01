@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expectedEntries } from '../scripts/release.mjs';
 import { crc32, readZipEntries, readZipEntry, writeZip } from '../scripts/zip.mjs';
+import { scratchDir } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8'));
@@ -42,7 +43,7 @@ function ensureArchive() {
 }
 
 test('zip writer round-trips stored and deflated entries', () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'shotkit-zip-'));
+  const dir = scratchDir('shotkit-zip-');
   const zip = path.join(dir, 'fixture.zip');
   const text = 'shotkit '.repeat(2000);
   writeZip(zip, [

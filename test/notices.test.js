@@ -8,12 +8,13 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildNotices, checkNotices, collectNotices, renderNotices } from '../scripts/notices.mjs';
+import { scratchDir } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NOTICES = path.join(REPO, 'THIRD_PARTY_NOTICES.md');
 
 function fixtureRoot() {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'shotkit-notices-'));
+  const dir = scratchDir('shotkit-notices-');
   const write = (rel, text) => {
     const file = path.join(dir, rel);
     mkdirSync(path.dirname(file), { recursive: true });

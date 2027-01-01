@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseJobDocument } from '../src/jobdoc.js';
 import { RECIPE_NAMES } from '../src/recipes.js';
 import {
+import { scratchDir } from './helpers/scratch.js';
   HARDWARE_RECORDING_FALLBACK,
   recordingFfmpegArgs,
   recordingProfile,
@@ -23,7 +24,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
 
 function tmp() {
-  return mkdtempSync(path.join(os.tmpdir(), 'shotkit-recipe-'));
+  return scratchDir('shotkit-recipe-');
 }
 
 function runCli(args) {

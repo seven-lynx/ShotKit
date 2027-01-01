@@ -19,13 +19,14 @@ import { fileURLToPath } from 'node:url';
 
 import { archiveExtension, findRoot, selectAsset } from '../scripts/ci-install.mjs';
 import { parseArgs as parseRunArgs } from '../scripts/ci-run.mjs';
+import { scratchDir } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INSTALL = path.join(REPO, 'scripts', 'ci-install.mjs');
 const RUN = path.join(REPO, 'scripts', 'ci-run.mjs');
 
 function tmp() {
-  return mkdtempSync(path.join(os.tmpdir(), 'shotkit-ci-'));
+  return scratchDir('shotkit-ci-');
 }
 
 function runCliAsync(args, env = process.env) {

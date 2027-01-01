@@ -12,13 +12,14 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { adbSerial, deviceSkipReason } from './helpers/device.js';
+import { scratchDir } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
 const ADB = path.join(REPO, 'vendor', 'platform-tools', 'adb.exe');
 
 function tmp() {
-  return mkdtempSync(path.join(os.tmpdir(), 'shotkit-demo-'));
+  return scratchDir('shotkit-demo-');
 }
 
 function runCli(args) {
