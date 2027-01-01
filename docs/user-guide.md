@@ -28,7 +28,7 @@ document that names a target and a mode; it captures files and writes one JSON
 manifest describing them (README.md:1-5).
 
 - Who it is for: a solo developer writing articles or project docs, and an agent or
-  CI that calls ShotKit on their behalf (docs/plan.md:3).
+  CI that calls ShotKit on their behalf (PLAN.md "User").
 - Problem it solves: bundling the capture tools (Playwright, adb, native desktop
   capture) behind one contract and making failures explicit, so one command produces
   trusted files (README.md:7-8).
@@ -37,7 +37,7 @@ manifest describing them (README.md:1-5).
 - Modes: `screenshot` (PNG) or `record` (WebM on web/windows/linux, MP4 on Android)
   (README.md:34).
 
-Not goals (docs/plan.md:5-11): no live streaming or hosted upload, no editor or
+Not goals (PLAN.md "Non-goals"): no live streaming or hosted upload, no editor or
 annotation or OCR or diff, no custom capture engine, no GUI in v1, no general RPA
 runner. Desktop capture was a later slice (Phase 2) but is implemented in this
 checkout.
@@ -151,7 +151,7 @@ A failure looks like (README.md:45-49):
 
 Where state lives on disk: ShotKit keeps no central database. The caller owns the
 output directory; artifacts stay there until deleted, and deleting the directory
-removes everything (docs/plan.md:18-20). Authored vs derived: the job file is
+removes everything (PLAN.md "Data"). Authored vs derived: the job file is
 authored; the artifacts and `manifest.json` are derived. Reset or clean: delete the
 output directory, or delete `vendor/` and re-run `npm run bundle`. `vendor/`,
 `node_modules/`, `demo/`, and `.rundown/` are gitignored (.gitignore).
@@ -418,10 +418,10 @@ only the one JSON object (src/cli.js:108, 196-200). There is no separate log fil
   session's own helpers (no bundled binary) and requires an X11 or Wayland session;
   missing helpers are documented failures, never downloads (README.md:18-21,
   src/backends/linux.js:78-85). A live Linux host capture is still pending in the plan
-  (docs/plan.md "Done"; req-11 awaits a live run), so mark live Linux capture as
+  (PLAN.md "Done"; req-11 awaits a live run), so mark live Linux capture as
   unverified.
 - Cleanup or uninstall: remove the output directory to delete artifacts; there is no
-  central state or uninstaller (docs/plan.md:18-20).
+  central state or uninstaller (PLAN.md "Data").
 - Version caveat: package.json is `1.0.0` and `v1.0.0` is published, so the CI
   action's `version: latest` path has a release to resolve. It has not been
   exercised in a workflow run from this checkout (docs/releases/1.0.0.md).
@@ -440,9 +440,9 @@ only the one JSON object (src/cli.js:108, 196-200). There is no separate log fil
   `artifacts: []` on failure (src/manifest.js:25-37).
 - Never leak a storageState path or contents (src/jobdoc.js:100-107).
 - Gates: exit code (0/1/2), the manifest `ok` flag, and `manifest.error.code`.
-- Source of truth: the frozen schemas in `schema/` plus `src/cli.js`; docs/plan.md is
+- Source of truth: the frozen schemas in `schema/` plus `src/cli.js`; PLAN.md is
   the contract description and must be updated before changing the contract
-  (docs/plan.md interfaces section).
+  (PLAN.md "Interfaces").
 
 ## 12. Proof appendix
 

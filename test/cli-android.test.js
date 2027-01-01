@@ -21,13 +21,14 @@ import {
   screencapCommand,
 } from '../src/backends/android.js';
 import { deviceSkipReason } from './helpers/device.js';
+import { scratchDir } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
 const ADB = path.join(REPO, 'vendor', 'platform-tools', 'adb.exe');
 
 function tmp() {
-  return mkdtempSync(path.join(os.tmpdir(), 'shotkit-android-'));
+  return scratchDir('shotkit-android-');
 }
 
 function bundledAdb() {

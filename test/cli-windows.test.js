@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { pngSize, webmMeta } from '../src/probe/media.js';
 import { windowsCapturePath } from '../src/backends/windows.js';
 import { desktopSkipReason } from './helpers/desktop.js';
+import { scratchDir } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
@@ -26,7 +27,7 @@ const MIXED_DPI_ROTATION_FIXTURE = path.join(REPO, 'test', 'fixtures', 'windows-
 const CAPTURE_SCRIPT = path.join(REPO, 'src', 'backends', 'windows-capture.ps1');
 
 function tmp() {
-  return mkdtempSync(path.join(os.tmpdir(), 'shotkit-win-'));
+  return scratchDir('shotkit-win-');
 }
 
 function fixture(script, args = []) {

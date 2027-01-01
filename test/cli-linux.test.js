@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { captureLinux, detectLinuxSession } from '../src/backends/linux.js';
 import { portalOutputGeometry, resolvePortalStreams } from '../src/backends/linux-wayland.js';
 import { pngSize } from '../src/probe/media.js';
+import { scratchDir } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
@@ -60,7 +61,7 @@ function makeDescribe(calls) {
 }
 
 function setup(t, { env, tools, routes, describe }) {
-  const outDir = mkdtempSync(path.join(os.tmpdir(), 'shotkit-linux-'));
+  const outDir = scratchDir('shotkit-linux-');
   t.after(() => rmSync(outDir, { recursive: true, force: true }));
   const runCalls = [];
   const describeCalls = [];
@@ -605,7 +606,7 @@ test('linux job on a non-Linux host exits 1 with tool_failed and the documented 
     t.skip('this host is Linux, so the backend would run');
     return;
   }
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'shotkit-linux-cli-'));
+  const dir = scratchDir('shotkit-linux-cli-');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const jobFile = path.join(dir, 'job.json');
   const outDir = path.join(dir, 'out');

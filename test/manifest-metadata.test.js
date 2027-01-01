@@ -21,6 +21,7 @@ import {
 } from '../src/artifact.js';
 import { successManifest } from '../src/manifest.js';
 import { pngSize } from '../src/probe/media.js';
+import { scratchDir } from './helpers/scratch.js';
 
 const PIXELS = Buffer.from([
   255, 0, 0, 255,
@@ -91,7 +92,7 @@ test('explicit DPI writes one canonical pHYs: 96 dpi is 3780 px/m on both axes',
 });
 
 test('describeArtifact rewrites the PNG to canonical bytes and records encoder options', (t) => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'shotkit-meta-'));
+  const dir = scratchDir('shotkit-meta-');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const base = encodeDeterministicPng({ width: 2, height: 2, channels: 4, pixels: PIXELS });
   const dirty = injectChunks(base, [

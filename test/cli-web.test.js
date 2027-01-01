@@ -11,13 +11,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { scratchDir } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
 const COOKIE_VALUE = 'granted-3f2a9c';
 
 function tmp() {
-  return mkdtempSync(path.join(os.tmpdir(), 'shotkit-web-'));
+  return scratchDir('shotkit-web-');
 }
 
 // Local fixture server: /page is public; /gated answers only to the fixture

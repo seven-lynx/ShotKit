@@ -13,13 +13,14 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { adbSerial, deviceSkipReason } from './helpers/device.js';
+import { scratchDir, scratchRoot } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
 const ADB = path.join(REPO, 'vendor', 'platform-tools', 'adb.exe');
 
 function tmp() {
-  return mkdtempSync(path.join(os.tmpdir(), 'shotkit-bundle-'));
+  return scratchDir('shotkit-bundle-');
 }
 
 function runCli(args, env) {
@@ -119,8 +120,8 @@ function cleanEnv() {
     windir: systemRoot,
     SYSTEMROOT: systemRoot,
     PATH: `${systemRoot}\\System32;${systemRoot}`,
-    TEMP: os.tmpdir(),
-    TMP: os.tmpdir(),
+    TEMP: scratchRoot(),
+    TMP: scratchRoot(),
     USERPROFILE: process.env.USERPROFILE,
     HOMEDRIVE: process.env.HOMEDRIVE,
     HOMEPATH: process.env.HOMEPATH,

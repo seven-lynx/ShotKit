@@ -18,12 +18,13 @@ import {
   recordingFfmpegArgs,
   recordingProfile,
 } from '../src/bundle.js';
+import { scratchDir } from './helpers/scratch.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO, 'src', 'cli.js');
 
 function tmp() {
-  return mkdtempSync(path.join(os.tmpdir(), 'shotkit-recipe-'));
+  return scratchDir('shotkit-recipe-');
 }
 
 function runCli(args) {
