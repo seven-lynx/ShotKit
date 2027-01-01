@@ -72,7 +72,7 @@ Requires Node.js 22 or newer. There are two supported install paths:
 
 The Android live tests need an attached device or emulator; Linux uses the
 session's helpers and its helper suite runs on any host. See
-[docs/releases/1.0.0.md](docs/releases/1.0.0.md) for archive install steps and
+[docs/releases/1.0.1.md](docs/releases/1.0.1.md) for archive install steps and
 [docs/operations.md](docs/operations.md) for data ownership, backup, upgrade,
 and rollback guidance.
 
@@ -132,10 +132,10 @@ node src\cli.js run --job examples\demo.jobs.json --out demo --json
 
 ## Release
 
-Current version: **1.0.0** (2026-12-21). User-facing notes are in
-[docs/releases/1.0.0.md](docs/releases/1.0.0.md) and the history is in
+Current version: **1.0.1** (2026-12-31). User-facing notes are in
+[docs/releases/1.0.1.md](docs/releases/1.0.1.md) and the history is in
 [CHANGELOG.md](CHANGELOG.md). Windows release archives ship the bundled toolchains,
-third-party notices, and SHA-256 checksums; 1.0.0 archives are unsigned, so verify
+third-party notices, and SHA-256 checksums; 1.0.1 archives are unsigned, so verify
 the checksum before use. Operational guidance is in
 [docs/operations.md](docs/operations.md).
 
